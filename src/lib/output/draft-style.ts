@@ -30,6 +30,15 @@ export function draftStyleFor(
   };
 }
 
+/**
+ * The length line added to the generation prompt. Memo keeps its prompt exactly as
+ * before, so it gets no length line.
+ */
+export function lengthRuleFor(platform: string, words: number): string {
+  if (platform === "memo") return "";
+  return `    7. Length: no more than ${words} words.`;
+}
+
 /** Plain sentence for one entry in the style pass's change list. */
 export function describeStyleChange(change: string): string {
   if (change === "collapsed_whitespace") return "Collapsed extra blank lines.";
@@ -42,5 +51,6 @@ export function describeStyleChange(change: string): string {
     const n = Number(passive[1]);
     return `Flagged ${n} passive construction${n === 1 ? "" : "s"}. Not rewritten.`;
   }
-  return change.replace(/_/g, " ");
+  const plain = change.replace(/_/g, " ");
+  return `${plain.charAt(0).toUpperCase()}${plain.slice(1)}.`;
 }

@@ -512,7 +512,7 @@ export default function PersonaIntelligencePage() {
         <h2 className="text-base font-semibold text-text-primary">Adaptive interface</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
-            { label: 'Output length', field: 'preferredOutputLength' as const, options: ['short', 'medium', 'long'], hint: 'Default length for new Output Studio drafts. Never above the platform limit.' },
+            { label: 'Output length', field: 'preferredOutputLength' as const, options: ['short', 'medium', 'long'], hint: 'Default length for new Output studio drafts. Never above the platform limit.' },
             { label: 'Mode', field: 'preferredMode' as const, options: ['operator', 'founder', 'architect'], hint: 'Default mode for Cognitive Decide.' },
           ].map((ctrl) => (
             <div key={ctrl.field} role="group" aria-labelledby={`adaptive-${ctrl.field}`} className="space-y-1">
@@ -540,7 +540,7 @@ export default function PersonaIntelligencePage() {
           ].map((item) => (
             <div key={item.field} className="space-y-1">
               <p className="text-xs font-medium text-text-secondary">{item.label}</p>
-              <p className="text-sm text-text-tertiary">Not used yet</p>
+              <p className="text-xs text-text-tertiary">Not used yet</p>
             </div>
           ))}
         </div>

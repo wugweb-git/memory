@@ -571,8 +571,8 @@ export default function OutputStudioPage() {
                       </span>
                     </div>
                     {styleAdjustments.length > 0 && (
-                      <div className="rounded-xl border border-border-secondary bg-bg-secondary p-3 text-sm text-text-secondary">
-                        <p className="font-medium text-text-primary">Style adjustments</p>
+                      <div className="rounded-2xl border border-border-secondary bg-bg-secondary p-4 text-sm text-text-secondary">
+                        <h3 className="text-base font-semibold text-text-primary">Style adjustments</h3>
                         <ul className="mt-1 list-disc space-y-0.5 pl-5">
                           {styleAdjustments.map((c) => (
                             <li key={c}>{describeStyleChange(c)}</li>

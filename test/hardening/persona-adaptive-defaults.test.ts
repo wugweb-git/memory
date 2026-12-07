@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveDraftLength, resolveDefaultMode } from '../../src/lib/persona/adaptive-defaults.ts';
+import { lengthRuleFor } from '../../src/lib/output/draft-style.ts';
 
 describe('R12: adaptive defaults', () => {
   it('uses the saved output length as the default for a draft', () => {
@@ -30,5 +31,14 @@ describe('R12: adaptive defaults', () => {
     assert.equal(resolveDefaultMode('architect'), 'architect');
     assert.equal(resolveDefaultMode(null), 'operator');
     assert.equal(resolveDefaultMode('dense'), 'operator');
+  });
+});
+
+describe('memo keeps its prompt unchanged', () => {
+  it('adds no length rule for memo', () => {
+    assert.equal(lengthRuleFor('memo', 60), '');
+  });
+  it('adds a length rule for other platforms', () => {
+    assert.equal(lengthRuleFor('linkedin', 220), '    7. Length: no more than 220 words.');
   });
 });
