@@ -10,6 +10,7 @@ import { EmptyState, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog, buildRollbackDescription, useConfirm } from '@/components/ui/confirm-dialog';
 import { describeReason, groupTimeline, rollbackIdOf, type LogRow } from '@/lib/persona/rebuild-log';
 import { refreshLabel, type RefreshStatus } from '@/lib/persona/refresh-status';
+import { formatStyleEntry, isDuplicateSummary, traitConfidenceText } from './style-display';
 
 type Trait = { id: string; traitName: string; traitValue: number; confidence: number; evidenceCount: number };
 type EvolutionLog = { id: string; changedField: string | null; oldValue: unknown; newValue: unknown; reason: string | null; confidenceDelta: number | null; createdAt: string };
@@ -49,7 +50,7 @@ function Meter({ label, value, className = 'h-1.5' }: { label: string; value: nu
  *  JSON dump — was the reason /persona read like a debug page. Numbers in
  *  [0,1] render as a labeled bar (these are style scores), strings render as
  *  prose, arrays as chips, nested objects recurse one level with indent. */
-function StyleValue({ value, depth = 0, label = 'Score' }: { value: unknown; depth?: number; label?: string }) {
+function StyleValue({ value, depth = 0, label = 'Score', hideKeys }: { value: unknown; depth?: number; label?: string; hideKeys?: Set<string> }) {
   if (value === null || value === undefined || value === '') return null;
 
   if (typeof value === 'number') {
@@ -84,16 +85,33 @@ function StyleValue({ value, depth = 0, label = 'Score' }: { value: unknown; dep
   }
 
   if (typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== null && v !== undefined && v !== '');
+    const entries = Object.entries(value as Record<string, unknown>).filter(
+      ([k, v]) => !hideKeys?.has(k) && (typeof v === 'object' ? v !== null : formatStyleEntry(k, v).kind !== 'hide'),
+    );
     if (entries.length === 0) return null;
     return (
       <div className={depth > 0 ? 'space-y-2 pl-3 border-l border-border-secondary' : 'space-y-2'}>
-        {entries.map(([k, v]) => (
-          <div key={k}>
-            <p className="text-xs text-text-secondary mb-0.5">{humanize(k)}</p>
-            <StyleValue value={v} depth={depth + 1} label={humanize(k)} />
-          </div>
-        ))}
+        {entries.map(([k, v]) => {
+          if (v !== null && typeof v === 'object') {
+            return (
+              <div key={k}>
+                <p className="text-xs text-text-secondary mb-0.5">{humanize(k)}</p>
+                <StyleValue value={v} depth={depth + 1} label={humanize(k)} />
+              </div>
+            );
+          }
+          const shown = formatStyleEntry(k, v);
+          return (
+            <div key={k}>
+              <p className="text-xs text-text-secondary mb-0.5">{humanize(k)}</p>
+              {shown.kind === 'meter' ? (
+                <StyleValue value={shown.value} depth={depth + 1} label={humanize(k)} />
+              ) : shown.kind === 'text' ? (
+                <p className="text-sm text-text-primary">{shown.text}</p>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -396,14 +414,26 @@ export default function PersonaIntelligencePage() {
           </span>
         </div>
         {typeof profile?.confidenceScore === 'number' && <Meter label="Persona confidence" value={profile.confidenceScore} />}
+        <p className="text-xs text-text-secondary">
+          Latest reading from your own writing. The learned traits below move a little with each rebuild.
+        </p>
         <div className="grid grid-cols-1 gap-3">
           {(['communicationStyle', 'writingStyle', 'decisionStyle'] as const).map((key) => {
             const val = profile?.[key];
             const hasContent = val && typeof val === 'object' && Object.keys(val).length > 0;
+            // The writing card's bio summary repeats the communication summary: show it once.
+            const hideKeys =
+              key === 'writingStyle' && isDuplicateSummary(profile?.writingStyle, profile?.communicationStyle)
+                ? new Set(['bioSummary'])
+                : undefined;
             return (
               <div key={key} className="bg-bg-secondary rounded-xl p-3">
                 <h3 className="text-xs font-semibold text-text-secondary mb-2">{STYLE_LABEL[key]}</h3>
-                {hasContent ? <StyleValue value={val} label={STYLE_LABEL[key]} /> : <p className="text-sm text-text-secondary">Not enough signal yet.</p>}
+                {hasContent ? (
+                  <StyleValue value={val} label={STYLE_LABEL[key]} hideKeys={hideKeys} />
+                ) : (
+                  <p className="text-sm text-text-secondary">Not enough signal yet.</p>
+                )}
               </div>
             );
           })}
@@ -413,6 +443,9 @@ export default function PersonaIntelligencePage() {
       {/* Behavioral traits */}
       <section className="glass-panel rounded-3xl border border-border-secondary p-5 space-y-3">
         <h2 className="text-base font-semibold text-text-primary">Behavioral traits</h2>
+        <p className="text-xs text-text-secondary">
+          Learned slowly from your writing and your feedback. Confidence rises with consistent evidence and falls on roll back and over time.
+        </p>
         {traits.length === 0 ? (
           <EmptyState
             title="No traits yet"
@@ -427,9 +460,7 @@ export default function PersonaIntelligencePage() {
                   <span className="font-semibold tabular-nums">{Math.round(t.traitValue * 100)}%</span>
                 </div>
                 <Meter label={humanize(t.traitName)} value={t.traitValue} />
-                <p className="text-xs text-text-secondary">
-                  {Math.round(t.confidence * 100)}% sure, based on {t.evidenceCount} {t.evidenceCount === 1 ? 'example' : 'examples'}
-                </p>
+                <p className="text-xs text-text-secondary">{traitConfidenceText(t.confidence, t.evidenceCount)}</p>
               </li>
             ))}
           </ul>
