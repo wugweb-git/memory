@@ -26,7 +26,8 @@ import { randomUUID } from 'node:crypto';
 import { isVerifiedHuman } from './fingerprint';
 import { collectProfileRebuildText } from './rebuild-source';
 import { buildRebuildText } from './rebuild-text';
-import { runLLM } from '@/lib/cognitive/llm';
+import { runJobGuarded } from '@/lib/ai/job-client';
+import { VOICE_SUMMARY_JOB, buildVoicePrompt, voiceSummaryFromResult } from './voice-summary';
 import { IDENTITY_CONFIG } from '@/config/identity';
 
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
@@ -73,23 +74,9 @@ async function synthesizeVoice(input: {
   sample: string;
 }): Promise<Record<string, unknown> | null> {
   try {
-    const raw = await runLLM(`Analyze this person's communication evidence and return ONLY a JSON object
-(no markdown fences) shaped as {"summary": string, "voice": string, "strengths": string[]}.
-- "summary": 1-2 sentences describing how they communicate and decide.
-- "voice": 3-6 adjectives, comma-separated.
-- "strengths": up to 3 short phrases.
-
-Tone metrics (0-1): ${JSON.stringify(input.tone)}
-Writing structure: ${JSON.stringify(input.structure)}
-Behavioral traits: ${JSON.stringify(input.traits)}
-Dominant signal types: ${input.topSignals.join(', ') || 'none yet'}
-Writing sample (truncated):
-"""${input.sample.slice(0, 1500)}"""`);
-    const jsonText = raw.replace(/```json?|```/g, '').trim();
-    const start = jsonText.indexOf('{');
-    const end = jsonText.lastIndexOf('}');
-    if (start === -1 || end === -1) return null;
-    return JSON.parse(jsonText.slice(start, end + 1)) as Record<string, unknown>;
+    // D8: charged to the daily "summary" budget. Over budget → no request, heuristics stand alone.
+    const result = await runJobGuarded(VOICE_SUMMARY_JOB, [{ role: 'user', content: buildVoicePrompt(input) }]);
+    return voiceSummaryFromResult(result.skipped ? { skipped: true } : { skipped: false, text: result.text });
   } catch (err) {
     console.warn('[L4] voice synthesis unavailable (continuing with heuristics):', err);
     return null;
