@@ -20,7 +20,7 @@ import { postgres } from '@/lib/db/postgres';
 import { extractPersonaEvidence } from './extractor';
 import { applyConfidenceChange, evolvePersonaField } from './evolution';
 import { updateBehavioralTrait } from './behavior';
-import { rebuildConfidenceDelta } from './confidence';
+import { rebuildConfidenceDelta, sourceGateWeight } from './confidence';
 import { TRAIT_FIELD_PREFIX, rebuildTag } from './rebuild-log';
 import { randomUUID } from 'node:crypto';
 import { isVerifiedHuman } from './fingerprint';
@@ -196,21 +196,21 @@ export async function rebuildPersona(params: {
       ...(typeof synthesis?.summary === 'string' && synthesis.summary ? { bioSummary: synthesis.summary } : {}),
     },
     reason: tag,
-    confidenceWeight: evidenceStrength,
+    confidenceWeight: sourceGateWeight(text.length),
   });
   await evolvePersonaField({
     userId,
     field: 'communicationStyle',
     nextValue: { ...tone, ...(synthesis ? { synthesis } : {}) },
     reason: tag,
-    confidenceWeight: evidenceStrength,
+    confidenceWeight: sourceGateWeight(text.length),
   });
   await evolvePersonaField({
     userId,
     field: 'decisionStyle',
     nextValue: decisionStyle,
     reason: tag,
-    confidenceWeight: evidenceStrength,
+    confidenceWeight: sourceGateWeight(text.length),
   });
 
   // 6. One confidence update for the whole rebuild: evidence strength × agreement with the prior reading.

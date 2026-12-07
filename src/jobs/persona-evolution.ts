@@ -21,6 +21,7 @@ import { isVerifiedHuman } from "@/lib/persona/fingerprint";
 import { rebuildPersona } from "@/lib/persona/rebuild";
 import { buildRebuildText } from "@/lib/persona/rebuild-text";
 import { applyWeeklyDecay } from "@/lib/persona/evolution";
+import { sourceGateWeight } from "@/lib/persona/confidence";
 import { REFRESH_FIELD, REFRESH_REASON, type RefreshOutcome, type RefreshStatus } from "@/lib/persona/refresh-status";
 
 export const MIN_SOURCE_TEXT = 40; // matches rebuild.ts gate
@@ -118,7 +119,7 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
     const hash = hashEvidence(text);
     const lastReason = last?.reason ?? null;
     const lastHash = lastReason && lastReason.startsWith(MARKER_PREFIX) ? lastReason.slice(MARKER_PREFIX.length) : null;
-    const strength = evidenceStrength(outputs.length, Math.min(decisionCount, 10));
+    const strength = sourceGateWeight(text.length); // R8: the gate measures the source text
 
     // Cheap checks first; only pay for the contamination lookup if they pass.
     const pre = decideEvolution({ textLength: text.length, hash, lastHash, strength, verifiedHuman: true });
