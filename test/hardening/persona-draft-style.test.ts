@@ -55,5 +55,6 @@ describe('R7: filler trimming runs on the live persona', () => {
     assert.equal(describeStyleChange('trimmed_filler_phrases'), 'Trimmed filler phrases.');
     assert.equal(describeStyleChange('flagged_2_passive_constructions'), 'Flagged 2 passive constructions. Not rewritten.');
     assert.equal(describeStyleChange('converted_to_bullets'), 'Converted to bullets.');
+    assert.equal(describeStyleChange('some_new_change'), 'Some new change.');
   });
 });
