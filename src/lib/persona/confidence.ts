@@ -89,3 +89,8 @@ export const WEAK_EVIDENCE_FLOOR = 0.4;
 export function sourceGateWeight(textLength: number): number {
   return clamp(textLength / SOURCE_GATE_CHARS);
 }
+
+/** R8 · true when the evidence weight is strong enough to change the persona. The one gate. */
+export function passesEvidenceGate(weight: number): boolean {
+  return Number.isFinite(weight) && weight >= WEAK_EVIDENCE_FLOOR;
+}

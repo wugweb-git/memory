@@ -12,7 +12,7 @@
 
 import { postgres } from "@/lib/db/postgres";
 import type { EvolutionResult } from "./types";
-import { decayStep, rollbackConfidence } from "./confidence";
+import { decayStep, passesEvidenceGate, rollbackConfidence } from "./confidence";
 import { TRAIT_FIELD_PREFIX, planRebuildRollback, rebuildTag, rollbackTag, type LogRow } from "./rebuild-log";
 import { REFRESH_FIELD, type RefreshStatus } from "./refresh-status";
 
@@ -26,15 +26,19 @@ export interface EvolveFieldParams {
   field: "communicationStyle" | "writingStyle" | "decisionStyle";
   nextValue: Record<string, unknown>;
   reason: string;
-  /** Evidence strength gate (0..1). Below 0.4 the field is not touched. */
-  confidenceWeight?: number;
+  /**
+   * Evidence weight (0..1), from sourceGateWeight in ./confidence.ts. Required: there is no
+   * default, so no caller can pass the gate without measuring its evidence. Below
+   * WEAK_EVIDENCE_FLOOR (0.4) the field is not touched.
+   */
+  confidenceWeight: number;
 }
 
 export async function evolvePersonaField(params: EvolveFieldParams): Promise<EvolutionResult> {
-  const { userId, field, nextValue, reason, confidenceWeight = 0.6 } = params;
+  const { userId, field, nextValue, reason, confidenceWeight } = params;
 
-  // Gate: do not mutate from weak evidence
-  if (confidenceWeight < 0.4) {
+  // R8 gate (R4 confidence rules): do not mutate from weak evidence. Returns before any database call.
+  if (!passesEvidenceGate(confidenceWeight)) {
     return { field, nextConfidence: 0, merged: {}, delta: 0 };
   }
 
