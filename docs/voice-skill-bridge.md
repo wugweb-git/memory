@@ -77,7 +77,7 @@ Since then main took part of this work in `faf1768` ("boundary first, split the 
 | B4 | Done, on main | `voice/outputCheck.ts`, `checkVoiceOutput`. Reports only. Main calls it on each generated draft through `voice/reportOnly.ts` and stores the summary in `personaSnapshot.voiceCheck`; it never blocks or rewrites |
 | B5 | Not done | Out of scope |
 | C1 | Done, on main | `voice/confidenceStandard.ts`; tests in `test/hardening/voice-confidence-standard.test.ts` |
-| C2 | Done | Export carries `modes[].level` and `style.confidenceScore`, and a `confidence` block that names each |
+| C2 | Done, then narrowed | Export carries `modes[].level` and a `confidence.perMode` block. `style.confidenceScore` and `confidence.overallPersonaScore` were removed: the boundary the owner approved on 2026-12-07 says the overall figure is not handed over |
 | C3 | Not done | Out of scope |
 | C4 | Unchanged | The overall figure is still written by `src/lib/persona/evolution.ts` and still shown or returned by `src/app/persona/page.tsx`, `/api/persona/profile`, `/api/persona/style`, `/api/admin/persona-health`, and used as the gate in `src/lib/persona/styleHints.ts` |
 | D1, D2 | Report only | Nothing changed |
@@ -95,7 +95,7 @@ Nine modes have no stored field that could reach them: `card`, `deck`, `carousel
 | F1 | The app's only per-piece verified-human mark is `OutputFingerprint.verifiedHuman`, and it is written only for drafts the output generator produced (`src/lib/output/generator.ts`). The shared standard says a generated draft is never an example. The owner's own text (profile bio and sections) is checked as one joined block inside the rebuild and leaves no per-piece record | The export counts a piece only when it is verified human and not model-written, so every mode reports 0 examples and low today. Generated drafts that passed the check are shown under `modeEvidence.excluded.modelGeneratedByMode`, never as examples. Real counts need a per-piece record of the owner's own writing with its kind: a new write path, and probably a migration |
 | F2 | Memory packets carry `trace.declared_author` (`self`, `external`, `unknown`) but no contamination verdict per packet, so they are not counted | Same as F1 |
 | F3 | No blind test result is stored anywhere | No mode can report high from this app |
-| F4 | `style.confidenceScore` is `null` in the export when no persona profile exists; `/api/persona/style` returns 0.5 in that case | The export does not report a figure that was never computed |
+| F4 | The export no longer carries `style.confidenceScore` at all (boundary, 2026-12-07); `/api/persona/style` still returns 0.5 when no profile exists | The overall figure stays inside the persona system |
 | F5 | The export includes every behavioural trait as numbers, including the two about deciding (`execution_focus`, `analytical_depth`). The skill's import already drops them | Dropped at the source (owner, 2026-12-07) |
 | F6 | With B1 on, the public chat (`/api/chat`) gets the fixed rules block even when no persona loads, because the rules do not depend on the persona | Intended; switch off with `VOICE_FIXED_RULES=off` |
 | F7 | The generator prompt still sends decision style (D2) and the two AI-phrase lists still differ (D1) | Unchanged |
@@ -121,7 +121,6 @@ Also fixed from the review: V-04 now uses the skill's wording ("A claim needs a 
   "capturedAt": "YYYY-MM-DD",
   "source": "Identity Prism skill export",
   "style": {
-    "confidenceScore": 0.0,
     "writingStyle": { "avgSentenceLength": 0, "paragraphCount": 0, "punctuationDensity": 0, "sentenceCount": 0, "usesBullets": true },
     "communicationStyle": { "directness": 0, "formality": 0, "passiveLikelihood": 0, "urgency": 0, "synthesis": { "voice": "comma separated voice words", "source": "model", "standing": "candidate", "note": "..." } }
   },
