@@ -3,6 +3,8 @@ import { loadPersonaContext, resolvePersona } from "./persona";
 import { postgres } from "../db/postgres";
 import { enforcePersonaStyle } from "@/lib/persona/style";
 import { draftStyleFor } from "./draft-style";
+import { resolveDraftLength } from "@/lib/persona/adaptive-defaults";
+import { getAdaptiveUiContext } from "@/lib/adaptive-ui/context";
 import { persistFingerprint } from "@/lib/persona/fingerprint";
 import { summariseVoiceCheck } from "@/lib/persona/voice/reportOnly";
 import { recordProvenance } from "@/lib/provenance/ledger";
@@ -49,6 +51,9 @@ export async function generateArtifact(params: {
   // 1. Resolve Persona (L4): loaded once, used for the prompt and the style pass.
   const persona = await loadPersonaContext(userId);
   const personaPrompt = await resolvePersona(userId, persona);
+  // Saved output length is the default; it never exceeds the platform cap.
+  const adaptive = await getAdaptiveUiContext(userId);
+  const length = resolveDraftLength(adaptive.preferredOutputLength, platform);
   const communication = (persona.profile?.communicationStyle ?? {}) as Record<string, unknown>;
   const directness = typeof communication.directness === "number" ? communication.directness : null;
 
@@ -70,6 +75,7 @@ export async function generateArtifact(params: {
     4. DIRECT, high-signal tone.
     5. The output must be ready to publish immediately.
     6. Platform Rules: ${PLATFORM_CONSTRAINTS[platform]}
+    7. Length: no more than ${length.words} words.
 
     OUTPUT:
     Return only the content of the post. No markdown headers. No commentary.
