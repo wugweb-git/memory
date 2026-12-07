@@ -121,16 +121,22 @@ export async function flush(storage: QueueStorage, send: Sender, maxAttempts: nu
   return { sent, dropped, remaining, authRequired, offline };
 }
 
+/** Returned by /api/blob when the buffer is at capacity. Retryable, never dropped on the first try. */
+export const BUFFER_FULL_STATUS = 507;
+
+export type QueueReason = 'offline' | 'buffer_full';
+
 export type CaptureOutcome =
   | { kind: 'sent'; status: number }
-  | { kind: 'queued'; item: QueuedCapture }
+  | { kind: 'queued'; reason: QueueReason; item: QueuedCapture }
   | { kind: 'rejected'; status: number };
 
 /**
- * Try the network first; on offline or a network error, queue instead.
- * A permanent rejection (400/404/405/410/413/415/422) is returned as 'rejected' and not queued.
- * 401/403 and every other failure status are queued so nothing typed is lost.
- * Without storage the send is attempted and any error is rethrown.
+ * Try the network first. Only a network failure (or being offline) queues a capture,
+ * and so does 507 BUFFER_FULL, which is kept for retry. Every other status is returned as
+ * 'rejected' so the caller can show the real error (401/403 need sign-in, 4xx is invalid
+ * input, 5xx is a server failure). Without storage nothing is queued: 507 is rejected and
+ * network errors are rethrown.
  */
 export async function captureOrQueue(
   storage: QueueStorage | null,
@@ -140,16 +146,24 @@ export async function captureOrQueue(
   now: number = Date.now(),
 ): Promise<CaptureOutcome> {
   const url = input.url ?? CAPTURE_ENDPOINT;
+  const queue = async (reason: QueueReason): Promise<CaptureOutcome> => ({
+    kind: 'queued',
+    reason,
+    item: await enqueue(storage as QueueStorage, { url, body: input.body }, now),
+  });
+
   if (isOnline || !storage) {
     const probe: QueuedCapture = { id: 'probe', url, body: input.body, createdAt: now, attempts: 0 };
+    let status: number;
     try {
-      const { status } = await send(probe);
-      const cls = classifyStatus(status);
-      if (cls === 'ok') return { kind: 'sent', status };
-      if (!storage || cls === 'drop') return { kind: 'rejected', status };
+      ({ status } = await send(probe));
     } catch (err) {
       if (!storage || !isNetworkError(err)) throw err;
+      return queue('offline');
     }
+    if (classifyStatus(status) === 'ok') return { kind: 'sent', status };
+    if (status === BUFFER_FULL_STATUS && storage) return queue('buffer_full');
+    return { kind: 'rejected', status };
   }
-  return { kind: 'queued', item: await enqueue(storage as QueueStorage, { url, body: input.body }, now) };
+  return queue('offline');
 }

@@ -108,11 +108,32 @@ test('captureOrQueue sends when online and queues when offline or on network err
   assert.equal(s.items.size, 2);
 });
 
-test('captureOrQueue: rejection not queued, auth and 5xx queued, no storage rethrows', async () => {
+test('captureOrQueue: online real errors are shown, not queued', async () => {
   const s = memoryStorage();
   assert.deepEqual(await captureOrQueue(s, async () => ({ status: 422 }), { body: 1 }, true), { kind: 'rejected', status: 422 });
+  assert.deepEqual(await captureOrQueue(s, async () => ({ status: 401 }), { body: 1 }, true), { kind: 'rejected', status: 401 });
+  assert.deepEqual(await captureOrQueue(s, async () => ({ status: 403 }), { body: 1 }, true), { kind: 'rejected', status: 403 });
+  assert.deepEqual(await captureOrQueue(s, async () => ({ status: 502 }), { body: 1 }, true), { kind: 'rejected', status: 502 });
   assert.equal(s.items.size, 0);
-  assert.equal((await captureOrQueue(s, async () => ({ status: 401 }), { body: 1 }, true)).kind, 'queued');
-  assert.equal((await captureOrQueue(s, async () => ({ status: 502 }), { body: 1 }, true)).kind, 'queued');
+});
+
+test('captureOrQueue: 507 BUFFER_FULL is kept for retry, labelled buffer_full', async () => {
+  const s = memoryStorage();
+  const out = await captureOrQueue(s, async () => ({ status: 507 }), { body: 1 }, true);
+  assert.equal(out.kind, 'queued');
+  assert.equal(out.kind === 'queued' && out.reason, 'buffer_full');
+  assert.equal(s.items.size, 1);
+});
+
+test('captureOrQueue: offline and network-error queues are labelled offline', async () => {
+  const s = memoryStorage();
+  const offline = await captureOrQueue(s, async () => assert.fail('must not send'), { body: 1 }, false);
+  assert.equal(offline.kind === 'queued' && offline.reason, 'offline');
+  const err = await captureOrQueue(s, netFail, { body: 2 }, true);
+  assert.equal(err.kind === 'queued' && err.reason, 'offline');
+});
+
+test('captureOrQueue: 507 without storage is rejected, no storage rethrows network errors', async () => {
+  assert.deepEqual(await captureOrQueue(null, async () => ({ status: 507 }), { body: 1 }, true), { kind: 'rejected', status: 507 });
   await assert.rejects(captureOrQueue(null, netFail, { body: 1 }, true));
 });
