@@ -14,10 +14,22 @@
  *
  * It prints counts only: never a row's contents, a user ID or the connection string.
  * Safe to run twice: a second run finds nothing to remove.
- * Needs the same database setting the app uses, read from the environment.
+ * Needs the same database setting the app uses, read from the environment
+ * (`.env`, or `.env.local` when there is no `.env`).
+ *
+ * It also prints how many drafts and published outputs the database holds, so the
+ * owner can tell which database it is talking to: the drafts count should match
+ * the Drafts tab of Output studio on the live site (that tab lists at most 50).
  */
 
-import 'dotenv/config';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { config as loadEnv } from 'dotenv';
+
+// Settings come from `.env`, or from `.env.local` when there is no `.env`. Only the
+// file is loaded: no path contents and no variable are ever printed.
+const ENV_FILE = ['.env', '.env.local'].map((f) => resolve(process.cwd(), f)).find((f) => existsSync(f));
+if (ENV_FILE) loadEnv({ path: ENV_FILE });
 import { addScrubCounts, emptyScrubCounts, scrubOverallConfidence } from '../src/lib/persona/voice/snapshotScrub';
 
 const WRITE = process.argv.slice(2).includes('--write');
@@ -30,8 +42,14 @@ async function main() {
   let holding = 0;
   let written = 0;
   let cursor: string | undefined;
+  let drafts = 0;
+  let published = 0;
 
   try {
+    // Size only, to tell databases apart. The same table and status the Drafts tab
+    // lists (outputLog, status "draft"), and the rows behind the output history.
+    drafts = await postgres.outputLog.count({ where: { status: 'draft' } });
+    published = await postgres.publishedOutput.count();
     for (;;) {
       const batch: Array<{ id: string; snapshot: unknown }> = await postgres.voiceExportSnapshot.findMany({
         select: { id: true, snapshot: true },
@@ -57,6 +75,9 @@ async function main() {
     await postgres.$disconnect();
   }
 
+  console.log(`Drafts in this database: ${drafts}`);
+  console.log(`Published outputs in this database: ${published}`);
+  console.log('Compare these with Output studio on the live site: if they differ, this is not the production database.');
   console.log(`Stored snapshots read: ${rows}`);
   console.log(`Rows holding the overall figure: ${holding}`);
   console.log(`  style.confidenceScore: ${total.styleConfidenceScore}`);
