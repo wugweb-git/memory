@@ -29,7 +29,8 @@ export function semanticFallbackRule(fallback7d: number, total7d: number): { sha
   };
 }
 
-const SELF_TEST_SOURCES = new Set([
+/** Sources the L1 self-test writes. Exported so the suite can remove its own packets. */
+export const SELF_TEST_SOURCES = new Set([
   'test_runner',
   'race_test',
   'crypto_test',

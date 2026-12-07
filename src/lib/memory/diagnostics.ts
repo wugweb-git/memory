@@ -2,6 +2,32 @@ import { MemoryService } from './service';
 import { processEmbedding } from './rag';
 import { postgres as prisma } from '@/lib/db/postgres';
 import { ingestionGate } from './gate';
+import { SELF_TEST_SOURCES } from '@/lib/health/layers';
+
+type PurgeDb = {
+  memoryPacket: { findMany(args: { where: unknown; select: { id: true } }): Promise<Array<{ id: string }>> };
+};
+
+/**
+ * Removes every packet the self-test wrote, so test rows never stay in production memory.
+ * Uses the normal delete, which also clears vectors, activity and retry rows.
+ */
+export async function purgeSelfTestPackets(
+  db: PurgeDb = prisma as unknown as PurgeDb,
+  remove: (id: string) => Promise<unknown> = (id) => MemoryService.deletePacket(id),
+): Promise<number> {
+  const rows = await db.memoryPacket.findMany({
+    where: { source: { in: [...SELF_TEST_SOURCES] } },
+    select: { id: true },
+  });
+  let removed = 0;
+  for (const row of rows) {
+    try { await remove(row.id); removed += 1; } catch { /* already gone */ }
+  }
+  return removed;
+}
+
+export const SELF_TEST_USER = 'system_test_user';
 
 export interface TestResult {
   name: string;
@@ -26,7 +52,8 @@ export async function runL1ValidationSuite(): Promise<TestResult[]> {
     }
   };
 
-  const userId = 'system_test_user';
+  const userId = SELF_TEST_USER;
+  try {
 
   // 1. Happy Path Ingestion
   await runTest('1. Happy Path Ingestion', async () => {
@@ -185,4 +212,8 @@ export async function runL1ValidationSuite(): Promise<TestResult[]> {
   });
 
   return results;
+  } finally {
+    // The suite writes real rows; always take them out again, pass or fail.
+    await purgeSelfTestPackets().catch(() => 0);
+  }
 }

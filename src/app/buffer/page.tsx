@@ -21,7 +21,7 @@ import {
   Plus,
 } from 'lucide-react';
 import ManualUpload from './components/ManualUpload';
-import { bufferItemTitle } from './item-title';
+import { bufferItemTitle } from '@/lib/text/item-title';
 import { BufferDeviceTools } from './components/DeviceTools';
 import { VoiceIngestion } from '@/app/component/VoiceIngestion';
 import { UniversalSync } from '@/app/component/UniversalSync';
@@ -567,15 +567,15 @@ export default function BufferControlSurface() {
             {/* Tablet and up: table */}
             <div className="hidden md:block" aria-busy={loading}>
               <div role="region" aria-label="Buffer items table, scrollable" tabIndex={0} className="overflow-x-auto rounded-2xl border border-border-primary bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                <table className="w-full border-collapse text-left">
+                <table className="w-full table-fixed border-collapse text-left">
                   <caption className="sr-only">Buffer items. Select a row to open its details.</caption>
                   <thead>
                     <tr className="border-b border-border-secondary bg-bg-secondary text-xs text-text-secondary">
                       <th scope="col" className="px-5 py-3 font-medium">Item</th>
-                      <th scope="col" className="px-5 py-3 font-medium">State</th>
-                      <th scope="col" className="px-5 py-3 font-medium">Added</th>
-                      <th scope="col" className="px-5 py-3 font-medium">Size</th>
-                      <th scope="col" className="px-5 py-3 text-right font-medium"><span className="sr-only">Details</span></th>
+                      <th scope="col" className="w-32 px-5 py-3 font-medium">State</th>
+                      <th scope="col" className="w-28 px-5 py-3 font-medium">Added</th>
+                      <th scope="col" className="w-24 px-5 py-3 font-medium">Size</th>
+                      <th scope="col" className="w-16 px-5 py-3 text-right font-medium"><span className="sr-only">Details</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-secondary text-sm">
@@ -596,7 +596,7 @@ export default function BufferControlSurface() {
                           onClick={() => toggleSelected(item.id)}
                           className={`cursor-pointer transition-colors hover:bg-bg-secondary ${selectedId === item.id ? 'bg-accent/10' : ''}`}
                         >
-                          <td className="max-w-0 px-5 py-3">
+                          <td className="px-5 py-3">
                             <p className={`truncate font-medium ${item.title ? 'text-text-primary' : 'text-text-tertiary'}`} title={item.title ?? undefined}>{item.title ?? 'No readable text'}</p>
                             <p className="truncate text-xs text-text-secondary">{item.source === item.type ? item.source : `${item.source}, ${item.type}`}</p>
                           </td>

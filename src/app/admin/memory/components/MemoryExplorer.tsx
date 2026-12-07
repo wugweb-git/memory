@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Database, Eye, Hash, Tag } from 'lucide-reac
 import { EmptyState, Skeleton } from '@/components/ui/primitives';
 import PacketInspector from './PacketInspector';
 import { pageRangeLabel, hasPrevPage, hasNextPage } from '@/lib/memory/list-pagination';
+import { bufferItemTitle } from '@/lib/text/item-title';
 
 interface Packet {
   id: string;
@@ -22,6 +23,12 @@ interface MemoryExplorerProps {
 }
 
 const PAGE_SIZE = 10;
+
+/** Readable title for a packet row. Restricted packets stay unreadable here. */
+function packetTitle(packet: Packet): string | null {
+  if (packet.sensitivity === 'restricted' || packet.content?._encrypted) return 'Restricted content';
+  return bufferItemTitle(packet.content);
+}
 
 /** Packet types the app actually stores. Exact match on the server, so each value is a real `type`. */
 const PACKET_TYPES: ReadonlyArray<{ value: string; label: string }> = [
@@ -154,18 +161,18 @@ export default function MemoryExplorer({ testRunId = 'PROD' }: MemoryExplorerPro
               key={packet.id}
               type="button"
               onClick={() => openPacket(packet.id)}
-              aria-label={`Inspect ${packet.type} packet from ${packet.source}`}
+              aria-label={`Inspect ${packetTitle(packet) ?? `${packet.type} packet from ${packet.source}`}`}
               className="block min-h-11 w-full rounded-xl border border-border-secondary bg-bg-primary p-4 text-left transition-colors hover:border-border-primary"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-text-primary">
                   <Tag aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-text-tertiary" />
-                  <span className="truncate">{packet.type}</span>
+                  <span className="line-clamp-2">{packetTitle(packet) ?? packet.type}</span>
                 </div>
                 <StatusBadge status={packet.status} />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-tertiary">
-                <span className="font-medium text-text-secondary">{packet.source}</span>
+                <span className="font-medium text-text-secondary">{packet.type}, {packet.source}</span>
                 <EmbedStatusBadge status={packet.embedding_status} />
               </div>
               <div className="mt-2 flex items-center justify-between text-xs text-text-tertiary">
@@ -179,53 +186,46 @@ export default function MemoryExplorer({ testRunId = 'PROD' }: MemoryExplorerPro
 
       {/* Tablet and up: table */}
       <div className="hidden overflow-x-auto md:block" role="region" aria-label="Memory packets table, scrollable" tabIndex={0} aria-busy={loading}>
-        <table className="w-full border-collapse text-left">
+        <table className="w-full table-fixed border-collapse text-left">
           <caption className="sr-only">Memory packets{filterType ? ` of type ${filterType}` : ''}, {rangeLabel}</caption>
           <thead>
             <tr className="border-b border-border-secondary bg-bg-primary text-xs text-text-tertiary">
-              <th scope="col" className={headCell}>Type</th>
-              <th scope="col" className={headCell}>Source</th>
-              <th scope="col" className={headCell}>Status</th>
-              <th scope="col" className={headCell}>Embedding</th>
-              <th scope="col" className={headCell}>Added</th>
-              <th scope="col" className={headCell}>Packet ID</th>
-              <th scope="col" className="px-6 py-3"><span className="sr-only">Inspect</span></th>
+              <th scope="col" className={headCell}>Packet</th>
+              <th scope="col" className={`w-28 ${headCell}`}>Status</th>
+              <th scope="col" className={`w-32 ${headCell}`}>Embedding</th>
+              <th scope="col" className={`w-28 ${headCell}`}>Added</th>
+              <th scope="col" className="w-16 px-6 py-3"><span className="sr-only">Inspect</span></th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="border-b border-border-secondary">
-                  <td colSpan={7} className="px-6 py-3"><Skeleton className="h-8 w-full" /></td>
+                  <td colSpan={5} className="px-6 py-3"><Skeleton className="h-8 w-full" /></td>
                 </tr>
               ))
             ) : packets.length === 0 && !loadError ? (
               <tr>
-                <td colSpan={7} className="p-6">
+                <td colSpan={5} className="p-6">
                   <EmptyState title={emptyTitle} hint={emptyHint} />
                 </td>
               </tr>
             ) : packets.map((packet) => (
               <tr key={packet.id} className="group border-b border-border-secondary transition-colors hover:bg-bg-secondary">
                 <td className="px-6 py-3">
-                  <div className="flex items-center gap-2 text-sm font-medium text-text-primary">
-                    <Tag aria-hidden="true" className="h-3 w-3 text-text-tertiary" />
-                    {packet.type}
-                  </div>
+                  <p className={`truncate text-sm font-medium ${packetTitle(packet) ? 'text-text-primary' : 'text-text-tertiary'}`} title={packetTitle(packet) ?? undefined}>{packetTitle(packet) ?? 'No readable text'}</p>
+                  <p className="flex items-center gap-1.5 truncate text-xs text-text-secondary">
+                    <Tag aria-hidden="true" className="h-3 w-3 shrink-0 text-text-tertiary" />
+                    {packet.type}, {packet.source}
+                  </p>
                 </td>
-                <td className="px-6 py-3 text-sm text-text-secondary">{packet.source}</td>
                 <td className="px-6 py-3"><StatusBadge status={packet.status} /></td>
                 <td className="px-6 py-3"><EmbedStatusBadge status={packet.embedding_status} /></td>
                 <td className="whitespace-nowrap px-6 py-3 text-xs text-text-tertiary">{formatDate(packet.ingestion_time)}</td>
-                <td className="px-6 py-3">
-                  <span className="flex items-center gap-1 font-mono text-xs text-text-tertiary" title={packet.id}>
-                    <Hash aria-hidden="true" className="h-3 w-3" />{packet.id.slice(-8)}
-                  </span>
-                </td>
                 <td className="px-6 py-1 text-right">
                   <button
                     type="button"
-                    aria-label={`Inspect ${packet.type} packet from ${packet.source}`}
+                    aria-label={`Inspect ${packetTitle(packet) ?? `${packet.type} packet from ${packet.source}`}`}
                     onClick={() => openPacket(packet.id)}
                     className="inline-flex h-11 w-11 items-center justify-center rounded-full text-text-tertiary transition-colors hover:bg-bg-primary hover:text-text-primary"
                   >
