@@ -102,9 +102,16 @@ export async function clearStaleLocks(now = new Date()) {
   return { cleared: cleared.count, resetProcessing: stuck.count, staleProcessing, staleSemantic };
 }
 
+/** Packets embedded per run. `EMBED_BATCH_SIZE` overrides; the deadline guard still stops a slow run early. */
+export function embedBatchSize(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number.parseInt(env.EMBED_BATCH_SIZE ?? '', 10);
+  if (Number.isFinite(n) && n > 0) return Math.min(n, 100);
+  return 24;
+}
+
 /** L1 — embeds pending memory packets (priority: fresh > backlog, capped batch). */
 export async function runEmbeddingWorker(
-  batchSize = process.env.OPENROUTER_API_KEY ? 8 : 20,
+  batchSize = embedBatchSize(),
   deadline = Infinity,
 ) {
   const config = await SettingsController.getSettings();
