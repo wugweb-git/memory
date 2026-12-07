@@ -60,13 +60,20 @@ export interface BudgetDecision {
 const usedBy = (day: DayUsage, job: JobName) => day[job]?.requests ?? 0;
 
 /** Pure: may `job` make one more request given today's usage? */
-export function evaluateBudget(day: DayUsage, job: JobName, env: NodeJS.ProcessEnv = process.env): BudgetDecision {
+export function evaluateBudget(
+  day: DayUsage,
+  job: JobName,
+  env: NodeJS.ProcessEnv = process.env,
+  /** Attempts the call may make (a chain of N models can make up to N). Counted before the call. */
+  needed = 1,
+): BudgetDecision {
   const limits = jobLimits(env);
   const used = usedBy(day, job);
   const limit = limits[job];
   const remaining = Math.max(0, limit - used);
   const base = { job, used, limit, remaining };
-  if (used >= limit) {
+  const want = Math.max(1, Math.floor(needed));
+  if (used + want > limit) {
     return {
       ...base,
       allowed: false,
@@ -77,7 +84,7 @@ export function evaluateBudget(day: DayUsage, job: JobName, env: NodeJS.ProcessE
   if (!isInteractive(job)) {
     const total = ALL_JOBS.reduce((n, j) => n + usedBy(day, j), 0);
     const reserved = INTERACTIVE_JOBS.reduce((n, j) => n + Math.max(0, limits[j] - usedBy(day, j)), 0);
-    if (total + reserved + 1 > freeDailyCap(env)) {
+    if (total + reserved + want > freeDailyCap(env)) {
       return {
         ...base,
         allowed: false,
@@ -91,13 +98,13 @@ export function evaluateBudget(day: DayUsage, job: JobName, env: NodeJS.ProcessE
 
 export async function checkBudget(
   job: JobName,
-  opts: { env?: NodeJS.ProcessEnv; store?: UsageStore; now?: Date } = {},
+  opts: { env?: NodeJS.ProcessEnv; store?: UsageStore; now?: Date; needed?: number } = {},
 ): Promise<BudgetDecision> {
   const env = opts.env ?? process.env;
   try {
     const store = opts.store ?? (await import('./tracking')).neonUsageStore;
     const day = await store.load(usageKey(opts.now));
-    return evaluateBudget(day, job, env);
+    return evaluateBudget(day, job, env, opts.needed);
   } catch (err) {
     // Interactive jobs fail open (never block the owner on a bookkeeping outage);
     // background jobs fail closed (skip, use the rule-based fallback).

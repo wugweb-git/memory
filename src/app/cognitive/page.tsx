@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Brain, Zap, Target, BarChart2, History, ListOrdered } from 'lucide-react';
 import { AppShell } from '@/app/component/AppShell';
@@ -9,9 +9,10 @@ import { EvaluateTab } from './_components/EvaluateTab';
 import { PrioritizeTab } from './_components/PrioritizeTab';
 import { GapsTab } from './_components/GapsTab';
 import { HistoryTab } from './_components/HistoryTab';
-import { resolveDefaultMode, type CognitiveMode } from '@/lib/persona/adaptive-defaults';
 
-type Mode = CognitiveMode;
+/** The brain runs in operator mode only. The mode picker and Decider switch were removed. */
+type Mode = 'operator';
+const MODE: Mode = 'operator';
 type SubTab = 'decide' | 'evaluate' | 'rank' | 'gaps' | 'history';
 
 const SUB_TABS: Array<{ id: SubTab; label: string; icon: LucideIcon }> = [
@@ -23,16 +24,7 @@ const SUB_TABS: Array<{ id: SubTab; label: string; icon: LucideIcon }> = [
 ];
 
 export default function CognitivePage() {
-  // Default mode is the saved Adaptive interface setting (/persona). Operator until it loads.
-  const [mode, setMode] = useState<Mode>('operator');
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/persona/adaptive-ui')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((p) => { if (!cancelled && p) setMode(resolveDefaultMode(p.preferredMode)); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
+  const mode = MODE;
   const [subTab, setSubTab] = useState<SubTab>('decide');
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 

@@ -7,6 +7,8 @@
  * (min interval and a per-day cap, kept under the free-model cap of ~50/day),
  * read-only toward lower layers (processDecision only writes decision logs).
  */
+import { waitUntil } from '@vercel/functions';
+
 export interface SpikeSignal {
   intensity_absolute?: number | null;
 }
@@ -25,11 +27,13 @@ export const SPIKE_THRESHOLD = 0.9;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const RUN_TIMEOUT_MS = 45_000;
-const HARD_DAILY_MAX = 50;
+/** Spike runs share the owner's 12-a-day decision budget, so they stay well below it (R12). */
+export const SPIKE_DAILY_DEFAULT = 3;
+const HARD_DAILY_MAX = 6;
 
 function dailyCap(env: NodeJS.ProcessEnv): number {
   const n = Number.parseInt(env.COGNITIVE_SIGNAL_TRIGGER_DAILY_CAP ?? '', 10);
-  const v = Number.isFinite(n) && n > 0 ? n : 10;
+  const v = Number.isFinite(n) && n > 0 ? n : SPIKE_DAILY_DEFAULT;
   return Math.min(v, HARD_DAILY_MAX);
 }
 
@@ -46,6 +50,18 @@ async function defaultDeps(): Promise<TriggerDeps> {
     checkRateLimit,
     run: (userId) => processDecision({ userId, mode: 'operator', external_input: null }),
   };
+}
+
+/**
+ * Fire-and-forget entry for the L2 pipeline (R12). The run continues after the
+ * packet has been processed (waitUntil), so ingestion never waits for it.
+ */
+export function scheduleCognitiveRun(
+  params: { userId: string; signals: SpikeSignal[]; testRunId?: string | null },
+  opts: { env?: NodeJS.ProcessEnv; deps?: TriggerDeps; timeoutMs?: number } = {},
+): void {
+  const work = maybeTriggerCognitiveRun(params, opts).catch(() => undefined);
+  waitUntil(work);
 }
 
 export async function maybeTriggerCognitiveRun(

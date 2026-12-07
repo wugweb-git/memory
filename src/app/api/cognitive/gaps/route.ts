@@ -6,11 +6,11 @@ import { aiErrorResponse } from '@/lib/ai/error-messages';
 import { readJsonObject, badRequest } from '@/lib/validation/http';
 import { resolveUserId } from '@/lib/cognitive/validation';
 import { buildContext } from '@/lib/cognitive/contextBuilder';
+import { signalDomains, EXPECTED_DOMAINS } from '@/lib/cognitive/gaps-domains';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const EXPECTED_DOMAINS    = ['technical', 'leadership', 'product', 'communication', 'financial', 'creative'];
 const EXPECTED_ENT_TYPES  = ['person', 'company', 'concept', 'tool'];
 
 /**
@@ -40,12 +40,8 @@ export async function POST(req: NextRequest) {
     const context = await buildContext(user_id);
 
     // 2. Missing signal domains — compare active signal categories vs expected
-    const activeCategories = [
-      ...new Set(context.signals.map((s: any) => s.category?.toLowerCase()).filter(Boolean))
-    ];
-    const missingDomains = EXPECTED_DOMAINS.filter(
-      d => !activeCategories.some(a => a.includes(d))
-    );
+    // Categories map to domains through DOMAIN_MAP (R4), not by substring.
+    const { missing: missingDomains } = signalDomains(context.signals.map((s: any) => s.category));
 
     // 3. Weak entities — low occurrence count means underrepresented in memory
     const weakEntities = context.entities
@@ -76,9 +72,10 @@ export async function POST(req: NextRequest) {
     const entityCoverage = (EXPECTED_ENT_TYPES.length - missingEntityTypes.length) / EXPECTED_ENT_TYPES.length;
     const coverageScore  = Math.round((domainCoverage * 0.6 + entityCoverage * 0.4) * 100) / 100;
 
-    const summary = missingDomains.length === 0
+    const n = missingDomains.length;
+    const summary = n === 0
       ? 'Profile coverage is strong across all expected domains.'
-      : `${missingDomains.length} domain(s) underrepresented: ${missingDomains.join(', ')}.`;
+      : `${n} ${n === 1 ? 'domain is' : 'domains are'} underrepresented: ${missingDomains.join(', ')}.`;
 
     return NextResponse.json({
       coverage_score:       coverageScore,

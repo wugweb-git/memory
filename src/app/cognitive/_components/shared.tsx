@@ -200,8 +200,9 @@ export const ScoreRing: React.FC<{ value: number; label: string; size?: number }
   );
 };
 
-export const FeedbackBar: React.FC<{ decisionId: string }> = ({ decisionId }) => {
-  const [sent, setSent] = useState<string | null>(null);
+export const FeedbackBar: React.FC<{ decisionId: string; current?: string | null }> = ({ decisionId, current = null }) => {
+  // One mark per decision: choosing another mark replaces this one (R5).
+  const [marked, setMarked] = useState<string | null>(current);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -210,7 +211,7 @@ export const FeedbackBar: React.FC<{ decisionId: string }> = ({ decisionId }) =>
     setBusy(true);
     try {
       await postJson('/api/cognitive/feedback', { decisionId, userId: currentUserId(), feedbackType: type });
-      setSent(type);
+      setMarked(type);
     } catch {
       setFailed(true);
     } finally {
@@ -218,29 +219,32 @@ export const FeedbackBar: React.FC<{ decisionId: string }> = ({ decisionId }) =>
     }
   }
 
-  if (sent) {
-    return (
-      <p role="status" className="flex items-center gap-2 text-sm text-success font-semibold">
-        <CheckCircle size={14} aria-hidden="true" /> Thanks, marked as {sent}
-      </p>
-    );
-  }
+  const options = [
+    { key: 'accepted', label: 'Accept' },
+    { key: 'ignored', label: 'Ignore' },
+    { key: 'rejected', label: 'Reject' },
+  ];
+  const markWord: Record<string, string> = { accepted: 'accepted', ignored: 'ignored', rejected: 'rejected' };
+
   return (
     <div className="space-y-2">
-      <p id="feedback-label" className="text-xs text-text-tertiary">Was this useful?</p>
+      <p id={`feedback-label-${decisionId}`} className="text-xs text-text-tertiary">
+        {marked ? <span role="status">Marked as {markWord[marked] ?? marked}. Choose another to change it.</span> : 'Was this useful?'}
+      </p>
       {failed ? <p role="alert" className="text-xs text-danger">Your feedback was not saved. Check your connection and try again.</p> : null}
-      <div role="group" aria-labelledby="feedback-label" className="grid grid-cols-3 gap-2">
-        {[
-          { key: 'accepted', label: 'Accept' },
-          { key: 'ignored', label: 'Ignore' },
-          { key: 'rejected', label: 'Reject' },
-        ].map(f => (
+      <div role="group" aria-labelledby={`feedback-label-${decisionId}`} className="grid grid-cols-3 gap-2">
+        {options.map(f => (
           <button
             key={f.key}
             type="button"
             disabled={busy}
+            aria-pressed={marked === f.key}
             onClick={() => submit(f.key)}
-            className="min-h-11 rounded-xl border border-border-secondary text-sm font-semibold text-text-secondary hover:bg-secondary disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={`min-h-11 rounded-xl border text-sm font-semibold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              marked === f.key
+                ? 'border-accent bg-accent/10 text-text-primary'
+                : 'border-border-secondary text-text-secondary hover:bg-secondary'
+            }`}
           >
             {f.label}
           </button>

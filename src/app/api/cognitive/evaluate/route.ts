@@ -7,7 +7,8 @@ import { dailyLimitResponse } from '@/lib/cognitive/limit-response';
 import { aiErrorResponse } from '@/lib/ai/error-messages';
 import { readJsonObject, badRequest } from '@/lib/validation/http';
 import { resolveUserId, parseMode, parseInputText } from '@/lib/cognitive/validation';
-import { logDecisionNeon } from '@/lib/cognitive/logging/neon';
+import { postgres } from '@/lib/db/postgres';
+import { clampFit, evaluationVerdict } from '@/lib/cognitive/evaluate-verdict';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -21,6 +22,8 @@ export const maxDuration = 60;
  *
  * Input contract:  { user_id: string, input_text: string, mode?: string }
  * Output contract: { fit_score, verdict, why_yes, why_no, action_items, confidence, reasoning }
+ * Empty context makes no model call and writes nothing (R2). Runs are stored in
+ * opportunity_evaluations, never in decision_logs (R3).
  */
 export async function POST(req: NextRequest) {
   const actor = requireOwner(req);
@@ -42,6 +45,12 @@ export async function POST(req: NextRequest) {
 
     // 1. Build bounded context from L1-L2.5 (read-only)
     const context = await buildContext(user_id);
+    if (context.entities.length === 0 && context.signals.length === 0) {
+      return NextResponse.json({
+        status: 'insufficient_data',
+        message: 'Not enough memory data to evaluate this yet. Ingest more packets first.',
+      });
+    }
 
     // 2. Mode-aware evaluation prompt
     const modeGuide: Record<string, string> = {
@@ -83,7 +92,7 @@ OUTPUT JSON ONLY (no markdown fences):
 }`;
 
     // 3. Run LLM — read-only reasoning, no side effects
-    const raw = await runLLM(prompt);
+    const raw = await runLLM(prompt, { maxTokens: 700 });
     const clean = raw.replace(/```json|```/g, '').trim();
 
     let output: any;
@@ -96,30 +105,36 @@ OUTPUT JSON ONLY (no markdown fences):
       );
     }
 
-    // 4. Confidence gate — override verdict if confidence is too low
-    if (typeof output.confidence === 'number' && output.confidence < 0.4) {
-      output.verdict = 'Poor Fit';
-    }
-
-    // 5. Sanitize arrays
     if (!output || typeof output !== 'object') {
       return NextResponse.json({ error: 'Reasoning engine returned malformed output' }, { status: 502 });
     }
-    const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
-    output.why_yes      = arr(output.why_yes, 5);
-    output.why_no       = arr(output.why_no, 5);
-    output.action_items = arr(output.action_items, 3);
-    output.confidence   = typeof output.confidence === 'number' ? Math.min(1, Math.max(0, output.confidence)) : 0.5;
 
-    // 6. Store in decision_logs (read logging only — never writes to L1/L2)
-    await logDecisionNeon({
-      userId: user_id,
-      mode,
-      context: { ...context, external_input: input_text },
-      output
+    // 4. Fit is clamped, and the verdict and colour come from that one number (R10)
+    const { fit_score, verdict, tone } = evaluationVerdict(output);
+    const arr = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
+    const result = {
+      fit_score,
+      verdict,
+      tone,
+      why_yes:      arr(output.why_yes, 5),
+      why_no:       arr(output.why_no, 5),
+      action_items: arr(output.action_items, 3),
+      confidence:   typeof output.confidence === 'number' ? clampFit(output.confidence) : 0.5,
+      reasoning:    typeof output.reasoning === 'string' ? output.reasoning : '',
+    };
+
+    // 5. Store the run in opportunity_evaluations (R3)
+    await postgres.opportunityEvaluation.create({
+      data: {
+        userId: user_id,
+        inputText: input_text,
+        evaluationJson: result,
+        fitScore: fit_score,
+        mode,
+      },
     });
 
-    return NextResponse.json(output);
+    return NextResponse.json(result);
 
   } catch (err: any) {
     console.error('[API/Cognitive/Evaluate]', err);

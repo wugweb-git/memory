@@ -75,8 +75,8 @@ export async function runAgentLLM(
   modelName = DEFAULT_MODEL,
   system = SYSTEM_PROMPT,
   temperature = 0.1,
-  /** OpenRouter path only: `json:false` for prose agents (reasoner). */
-  routeOpts: { json?: boolean } = {},
+  /** OpenRouter path only: `json:false` for prose agents (reasoner); `deadline` is the shared brain time budget (epoch ms). */
+  routeOpts: { json?: boolean; deadline?: number } = {},
 ): Promise<string> {
   // Per-job routing: reasoner/decision agents use the `decision` chain when OPENROUTER_API_KEY is set.
   if (isOpenRouterEnabled()) {
@@ -84,7 +84,7 @@ export async function runAgentLLM(
       const r = await runJobOrThrow("decision", [
         { role: "system", content: system },
         { role: "user", content: prompt },
-      ], { temperature, json: routeOpts.json, env: openRouterEnvForModel(modelName) });
+      ], { temperature, json: routeOpts.json, deadline: routeOpts.deadline, maxTokens: DECIDE_MAX_TOKENS, env: openRouterEnvForModel(modelName) });
       return r.text;
     } catch (err: any) {
       console.error("[LLM/Agent/OpenRouter] Execution Failure:", err.message);
@@ -109,12 +109,22 @@ export async function runAgentLLM(
  * Executes a structured reasoning call to the LLM.
  * Returns the raw string result for post-processing.
  */
-export async function runLLM(prompt: string): Promise<string> {
-  return (await runLLMWithMeta(prompt)).text;
+export async function runLLM(prompt: string, opts: LLMCallOptions = {}): Promise<string> {
+  return (await runLLMWithMeta(prompt, opts)).text;
+}
+
+/** Output cap for one brain call (R8). The JSON contract fits well inside it. */
+export const DECIDE_MAX_TOKENS = 1200;
+
+export interface LLMCallOptions {
+  /** Shared brain time budget (epoch ms). No attempt starts after it. */
+  deadline?: number;
+  /** Output cap in tokens. Defaults to DECIDE_MAX_TOKENS. */
+  maxTokens?: number;
 }
 
 /** Same as runLLM, also reporting which model answered (for traces/decision logs). */
-export async function runLLMWithMeta(prompt: string): Promise<{ text: string; model?: string }> {
+export async function runLLMWithMeta(prompt: string, opts: LLMCallOptions = {}): Promise<{ text: string; model?: string }> {
   // Per-job routing: when OPENROUTER_API_KEY is set, the brain uses the
   // `decision` chain (src/lib/ai/models.ts). Otherwise the legacy path below.
   if (isOpenRouterEnabled()) {
@@ -123,7 +133,11 @@ export async function runLLMWithMeta(prompt: string): Promise<{ text: string; mo
       const r = await runJobOrThrow("decision", [
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: prompt },
-      ], { env: isModelFloorMini() ? openRouterEnvForTier("mini") : undefined });
+      ], {
+        env: isModelFloorMini() ? openRouterEnvForTier("mini") : undefined,
+        maxTokens: opts.maxTokens ?? DECIDE_MAX_TOKENS,
+        deadline: opts.deadline,
+      });
       return { text: r.text, model: r.model };
     } catch (err: any) {
       console.error("[LLM/OpenRouter] Execution Failure:", err.message);

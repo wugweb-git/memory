@@ -6,14 +6,18 @@ import { checkRateLimit } from '@/lib/security/rate-limit';
 import { postgres } from "@/lib/db/postgres";
 import { waitUntil } from "@vercel/functions";
 import { readJsonObject, badRequest } from '@/lib/validation/http';
-import { recordFeedback } from '@/lib/cognitive/feedback-store';
+import { recordMark } from '@/lib/cognitive/feedback-store';
+import { revertMarkEffect, type MarkType } from '@/lib/cognitive/mark';
+import { feedbackConfidenceDelta } from '@/lib/persona/confidence';
+import { applyConfidenceChange } from '@/lib/persona/evolution';
 import { resolveUserId, parseFeedback } from '@/lib/cognitive/validation';
 
 /**
  * POST /api/cognitive/feedback
  * Captures human feedback on a decision and triggers L4 evolution.
- * Idempotent: the same (decisionId, userId, feedbackType) is stored once and
- * evolves the persona once — retries/double-clicks return the existing row.
+ * One mark per decision (R5): a new mark replaces the old one, and the old
+ * mark's persona effect (trait and confidence) is undone before the new one
+ * is applied. Marking the same way again changes nothing.
  */
 export async function POST(req: NextRequest) {
   const actor = requireOwner(req);
@@ -31,19 +35,28 @@ export async function POST(req: NextRequest) {
     const { decisionId, feedbackType, comment } = parsed.value;
 
     // The decision must exist and belong to this user.
-    const decision = await postgres.decisionLog.findFirst({ where: { id: decisionId, userId }, select: { id: true } });
+    const decision = await postgres.decisionLog.findFirst({ where: { id: decisionId, userId }, select: { id: true, mode: true } });
     if (!decision) return NextResponse.json({ error: 'Decision not found' }, { status: 404 });
 
-    const result = await recordFeedback(postgres, { decisionId, userId, feedbackType, comment });
+    const result = await recordMark(postgres, { decisionId, userId, feedbackType, comment });
     if (result.duplicate) {
       return NextResponse.json({ status: 'success', id: result.id, duplicate: true, message: 'Feedback already recorded.' });
     }
 
-    // waitUntil keeps the function alive until evolution finishes on Vercel.
+    // waitUntil keeps the function alive until the persona update finishes on Vercel.
+    // A replaced mark is undone first, so the net effect is the new mark alone.
+    const previous = result.previous as MarkType | null;
     waitUntil(
-      import("@/lib/intelligence/evolver").then(m =>
-        m.EvolutionEngine.evolve({ userId, decisionId, feedbackType })
-      ).catch(err => {
+      (async () => {
+        const { EvolutionEngine } = await import("@/lib/intelligence/evolver");
+        if (previous && previous !== feedbackType) {
+          const mode = decision.mode;
+          await revertMarkEffect(postgres as any, { userId, mode, previous });
+          const undo = -feedbackConfidenceDelta(previous);
+          if (undo !== 0) await applyConfidenceChange({ userId, delta: undo, reason: `brain_feedback_replaced:${previous}` });
+        }
+        await EvolutionEngine.evolve({ userId, decisionId, feedbackType });
+      })().catch(err => {
         console.error("[L4/Evolution] Background evolution failed:", err);
       })
     );
@@ -51,7 +64,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       status: "success",
       id: result.id,
-      message: "Feedback captured for Digital Twin evolution."
+      message: previous && previous !== feedbackType
+        ? "Mark changed. The earlier mark was replaced."
+        : "Feedback captured for Digital Twin evolution."
     });
 
   } catch (err: any) {
