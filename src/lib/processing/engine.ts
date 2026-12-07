@@ -3,7 +3,7 @@ import { extractSignals } from './signals';
 import { applySignalImportance } from './signal-importance';
 import { MemoryPacket } from '../memory/types';
 import { IDENTITY_CONFIG } from '@/config/identity';
-import { maybeTriggerCognitiveRun } from '@/lib/cognitive/signal-trigger';
+import { scheduleCognitiveRun } from '@/lib/cognitive/signal-trigger';
 
 /** The AI check needs at least this much time left in the pass to be worth starting. */
 const MIN_AI_WINDOW_MS = 3_000;
@@ -126,10 +126,10 @@ export class ProcessingEngine {
         return { success: true, signalCount: signals.length };
       }
 
-      // Signal-spike trigger (opt-in via COGNITIVE_SIGNAL_TRIGGER=1): deduped/capped/timeboxed
-      // inside maybeTriggerCognitiveRun, which never throws. Runs after the commit.
+      // Signal-spike trigger (opt-in via COGNITIVE_SIGNAL_TRIGGER=1). Scheduled with waitUntil so the
+      // brain run never blocks L2 processing; deduped and capped inside, and never throws.
       if (signals.length > 0) {
-        await maybeTriggerCognitiveRun({ userId: IDENTITY_CONFIG.DEFAULT_USER_ID, signals, testRunId });
+        scheduleCognitiveRun({ userId: IDENTITY_CONFIG.DEFAULT_USER_ID, signals, testRunId });
       }
 
       return { success: true, signalCount: signals.length };
