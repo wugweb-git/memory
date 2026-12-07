@@ -3,6 +3,7 @@ import { resolvePersona } from "./persona";
 import { postgres } from "../db/postgres";
 import { enforcePersonaStyle } from "@/lib/persona/style";
 import { persistFingerprint } from "@/lib/persona/fingerprint";
+import { summariseVoiceCheck } from "@/lib/persona/voice/reportOnly";
 import { recordProvenance } from "@/lib/provenance/ledger";
 
 export type OutputPlatform = "linkedin" | "blog" | "memo" | "medium" | "portfolio" | "x" | "facebook" | "substack" | "behance" | "dribbble" | "other";
@@ -79,6 +80,8 @@ export async function generateArtifact(params: {
   });
   const content = styled.content;
   const fingerprint = await persistFingerprint({ userId, text: content, sourceType: "output", sourceId: decisionId });
+  // Voice check, report only: the draft is never blocked, rewritten or delayed by it.
+  const voiceCheck = summariseVoiceCheck(content);
 
   // 4. Store in Postgres (Neon)
   const log = await postgres.outputLog.create({
@@ -88,7 +91,7 @@ export async function generateArtifact(params: {
       platform,
       content: content,
       status: "draft",
-      personaSnapshot: { timestamp: new Date(), source: "L4_active", fingerprint } as any
+      personaSnapshot: { timestamp: new Date(), source: "L4_active", fingerprint, voiceCheck } as any
     }
   });
 
@@ -98,6 +101,7 @@ export async function generateArtifact(params: {
   return {
     output_id: log.id,
     content: log.content,
-    platform: log.platform
+    platform: log.platform,
+    voice_check: voiceCheck
   };
 }
