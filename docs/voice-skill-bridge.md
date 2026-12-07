@@ -62,6 +62,8 @@ The skill lives in the site repo: `wugweb-git/wugweb_site`, folder `.claude/skil
 
 Built on this branch in three commits (C, A, B). No migration, no schema change, no new dependency. New code lives in `src/lib/persona/voice/`.
 
+Since then main took part of this work in `faf1768` ("boundary first, split the bridge"): the fixed rules, the modes, the word lists, the output check and the confidence standard (B1 to B4 modules, C1), and it now runs the output check on each generated draft as a report only (`voice/reportOnly.ts`, switch `VOICE_CHECK_REPORT=off`). This branch was merged with main on 2026-12-07 and still adds: the export route and builder (A1 to A4, C2), the mode mapping (A2), and the fixed rules wired into the persona prompt and the chat style hints (B1 wiring).
+
 | # | State | What was built and where |
 |---|---|---|
 | A1 | Done | `GET /api/persona/skill-export` in `src/app/api/persona/skill-export/route.ts`; builder in `voice/skillExport.ts`; listed in `src/lib/api/endpoints.ts` and `docs/API_ENDPOINTS.md`. Admin-gated, GET only, read-only |
@@ -69,12 +71,12 @@ Built on this branch in three commits (C, A, B). No migration, no schema change,
 | A3 | Done | `feedback` totals from `FeedbackMemory.feedbackType`, with `lastAt`. Notes are never read |
 | A4 | Done | Last 50 `PersonaEvolutionLog` entries: date, reason, confidence change only. Old and new values are never read |
 | A5 | Not done | Out of scope here. Keeping a snapshot per run needs somewhere to store it |
-| B1 | Done | `voice/fixedRules.ts`. Appended as their own block by `renderPersonaPrompt` in `src/lib/output/persona.ts` and by `loadStyleHints` in `src/lib/persona/styleHintsLoader.ts`. Switch: env `VOICE_FIXED_RULES=off` |
-| B2 | Done | `voice/modes.ts` |
-| B3 | Done | `voice/words.ts`. Candidates are questions only |
-| B4 | Done | `voice/outputCheck.ts`, `checkVoiceOutput`. Reports only; nothing calls it in the generation path |
+| B1 | Done | Module `voice/fixedRules.ts` on main; the wiring is on this branch. Appended as their own block by `renderPersonaPrompt` in `src/lib/output/persona.ts` and by `loadStyleHints` in `src/lib/persona/styleHintsLoader.ts`. Switch: env `VOICE_FIXED_RULES=off` |
+| B2 | Done, on main | `voice/modes.ts` |
+| B3 | Done, on main | `voice/words.ts`, 18 candidate words. Candidates are questions only |
+| B4 | Done, on main | `voice/outputCheck.ts`, `checkVoiceOutput`. Reports only. Main calls it on each generated draft through `voice/reportOnly.ts` and stores the summary in `personaSnapshot.voiceCheck`; it never blocks or rewrites |
 | B5 | Not done | Out of scope |
-| C1 | Done | `voice/confidenceStandard.ts`; tests in `test/hardening/voice-confidence-standard.test.ts` |
+| C1 | Done, on main | `voice/confidenceStandard.ts`; tests in `test/hardening/voice-confidence-standard.test.ts` |
 | C2 | Done | Export carries `modes[].level` and `style.confidenceScore`, and a `confidence` block that names each |
 | C3 | Not done | Out of scope |
 | C4 | Unchanged | The overall figure is still written by `src/lib/persona/evolution.ts` and still shown or returned by `src/app/persona/page.tsx`, `/api/persona/profile`, `/api/persona/style`, `/api/admin/persona-health`, and used as the gate in `src/lib/persona/styleHints.ts` |
@@ -94,10 +96,23 @@ Nine modes have no stored field that could reach them: `card`, `deck`, `carousel
 | F2 | Memory packets carry `trace.declared_author` (`self`, `external`, `unknown`) but no contamination verdict per packet, so they are not counted | Same as F1 |
 | F3 | No blind test result is stored anywhere | No mode can report high from this app |
 | F4 | `style.confidenceScore` is `null` in the export when no persona profile exists; `/api/persona/style` returns 0.5 in that case | The export does not report a figure that was never computed |
-| F5 | The export includes every behavioural trait as numbers, including the two about deciding (`execution_focus`, `analytical_depth`). The skill's import already drops them | Owner's call whether to drop them at the source |
+| F5 | The export includes every behavioural trait as numbers, including the two about deciding (`execution_focus`, `analytical_depth`). The skill's import already drops them | Dropped at the source (owner, 2026-12-07) |
 | F6 | With B1 on, the public chat (`/api/chat`) gets the fixed rules block even when no persona loads, because the rules do not depend on the persona | Intended; switch off with `VOICE_FIXED_RULES=off` |
 | F7 | The generator prompt still sends decision style (D2) and the two AI-phrase lists still differ (D1) | Unchanged |
 | F8 | `voice/words.ts` is a copy of the skill's `references/words.md` as read on 2026-12-07 | When the skill's lists change, this file must be changed to match |
+
+### Owner rulings (2026-12-07)
+
+The owner answered "ok" to each open question from the review of this branch.
+
+| Question | Ruling | Effect on this branch |
+|---|---|---|
+| Should the public chat carry the fixed rules, V-06 included, even when no persona loads (F6)? | Yes | Unchanged. Switch off with `VOICE_FIXED_RULES=off` |
+| Should the voice words a model wrote about him (`synthesis.voice`) be exported? | Yes, labelled as candidates | The export adds `source: "model"`, `standing: "candidate"` and a note beside the words. The skill must treat them as a candidate for his review, never as a sample or a rule |
+| Is it acceptable that every mode reads 0 until there is a per-piece record of his own writing (F1)? | Yes | Unchanged. `modeEvidence.note` says why the counts are 0 |
+| Should the two traits about deciding be dropped at the source (F5)? | Yes | `execution_focus` and `analytical_depth` are no longer read or exported |
+
+Also fixed from the review: V-04 now uses the skill's wording ("A claim needs a screen, a sourced number or a named fact"), and the loader test checks behaviour instead of matching source text.
 
 ## The snapshot shape
 
@@ -108,7 +123,7 @@ Nine modes have no stored field that could reach them: `card`, `deck`, `carousel
   "style": {
     "confidenceScore": 0.0,
     "writingStyle": { "avgSentenceLength": 0, "paragraphCount": 0, "punctuationDensity": 0, "sentenceCount": 0, "usesBullets": true },
-    "communicationStyle": { "directness": 0, "formality": 0, "passiveLikelihood": 0, "urgency": 0, "synthesis": { "voice": "comma separated voice words" } }
+    "communicationStyle": { "directness": 0, "formality": 0, "passiveLikelihood": 0, "urgency": 0, "synthesis": { "voice": "comma separated voice words", "source": "model", "standing": "candidate", "note": "..." } }
   },
   "traits": [ { "traitName": "directness", "traitValue": 0, "confidence": 0, "evidenceCount": 0 } ],
   "timeline": [ { "createdAt": "ISO date", "reason": "persona_rebuild", "confidenceDelta": 0 } ],

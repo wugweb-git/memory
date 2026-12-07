@@ -15,7 +15,7 @@ export const FIXED_VOICE_RULES = [
   { id: 'V-01', text: 'British English.' },
   { id: 'V-02', text: 'Sentence case for headings, labels and buttons.' },
   { id: 'V-03', text: 'No em or en dashes. Write ranges out ("3 to 5").' },
-  { id: 'V-04', text: 'Never invent a number, quote or fact. A claim needs a source.' },
+  { id: 'V-04', text: 'Never invent a number, quote or fact. A claim needs a screen, a sourced number or a named fact.' },
   { id: 'V-05', text: 'No filler words.' },
   { id: 'V-06', text: 'One voice: Wugweb and the owner write as one. A kind of piece is a setting of that voice, never a second voice.' },
 ] as const;

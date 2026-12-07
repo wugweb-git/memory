@@ -10,6 +10,9 @@ import {
 } from '../../src/lib/persona/voice/modeMapping.ts';
 import { VOICE_MODE_KEYS, isVoiceModeKey } from '../../src/lib/persona/voice/modes.ts';
 import {
+  EXCLUDED_DECISION_TRAITS,
+  MODE_COUNTS_NOTE,
+  SYNTHESIS_VOICE_LABEL,
   buildSkillExport,
   cleanVoiceWords,
   loadSkillExport,
@@ -133,7 +136,13 @@ function fakeDb() {
         decisionStyle: { positioningKeywords: ['operator'] },
       }),
     },
-    behavioralTrait: { findMany: rec('traits', [{ traitName: 'directness', traitValue: 0.71, confidence: 0.6, evidenceCount: 5 }]) },
+    behavioralTrait: {
+      findMany: rec('traits', [
+        { traitName: 'directness', traitValue: 0.71, confidence: 0.6, evidenceCount: 5 },
+        { traitName: 'execution_focus', traitValue: 0.9, confidence: 0.7, evidenceCount: 6 },
+        { traitName: 'analytical_depth', traitValue: 0.8, confidence: 0.7, evidenceCount: 6 },
+      ]),
+    },
     personaEvolutionLog: {
       findMany: rec('timeline', [
         { createdAt: new Date('2026-12-06T02:00:00Z'), reason: 'scheduled_evolution:abcdef0123456789', confidenceDelta: 0, oldValue: { bioSummary: SECRET_TEXT } },
@@ -163,8 +172,11 @@ describe('skill export snapshot', () => {
     assert.equal(snap.source, 'Identity Prism skill export');
     assert.equal(snap.style.confidenceScore, 0.98);
     assert.deepEqual(snap.style.writingStyle, { avgSentenceLength: 14.2, paragraphCount: 9, punctuationDensity: 0.031, sentenceCount: 41, usesBullets: true });
-    assert.deepEqual(snap.style.communicationStyle, { directness: 0.8, formality: 0.4, passiveLikelihood: 0.1, urgency: 0.3, synthesis: { voice: 'direct, concise' } });
-    assert.deepEqual(snap.traits, [{ traitName: 'directness', traitValue: 0.71, confidence: 0.6, evidenceCount: 5 }]);
+    assert.deepEqual(snap.style.communicationStyle, { directness: 0.8, formality: 0.4, passiveLikelihood: 0.1, urgency: 0.3, synthesis: { voice: 'direct, concise', ...SYNTHESIS_VOICE_LABEL } });
+    assert.equal(snap.style.communicationStyle.synthesis.standing, 'candidate');
+    assert.equal(snap.style.communicationStyle.synthesis.source, 'model');
+    assert.deepEqual(snap.traits, [{ traitName: 'directness', traitValue: 0.71, confidence: 0.6, evidenceCount: 5 }], 'decision traits are dropped');
+    assert.deepEqual(db.calls.traits.where.traitName, { notIn: [...EXCLUDED_DECISION_TRAITS] });
     assert.deepEqual(snap.timeline, [
       { createdAt: '2026-12-06T02:00:00.000Z', reason: 'scheduled_evolution', confidenceDelta: 0 },
       { createdAt: '2026-12-06T01:59:00.000Z', reason: 'persona_rebuild', confidenceDelta: 0.026 },
@@ -176,6 +188,7 @@ describe('skill export snapshot', () => {
     assert.equal(snap.modeEvidence.excluded.modelGenerated, 1);
     assert.equal(snap.modeEvidence.excluded.notVerifiedHuman, 1);
     assert.equal(snap.modeEvidence.unmapped, 0);
+    assert.equal(snap.modeEvidence.note, MODE_COUNTS_NOTE);
 
     assert.equal(snap.confidence.overallPersonaScore.value, 0.98);
     assert.equal(snap.confidence.overallPersonaScore.field, 'style.confidenceScore');

@@ -14,8 +14,13 @@ import { appendFixedVoiceRules } from './voice/fixedRules';
 export async function loadStyleHints(
   userId: string = IDENTITY_CONFIG.DEFAULT_USER_ID,
   timeoutMs = 800,
+  deps: {
+    loadPersona?: (userId: string, timeoutMs: number) => Promise<string>;
+    env?: Record<string, string | undefined>;
+  } = {},
 ): Promise<string> {
-  return appendFixedVoiceRules(await loadPersonaStyleHints(userId, timeoutMs));
+  const loadPersona = deps.loadPersona ?? loadPersonaStyleHints;
+  return appendFixedVoiceRules(await loadPersona(userId, timeoutMs), deps.env ?? process.env);
 }
 
 async function loadPersonaStyleHints(userId: string, timeoutMs: number): Promise<string> {

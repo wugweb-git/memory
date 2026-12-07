@@ -1,7 +1,5 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   FIXED_VOICE_RULES,
   FIXED_VOICE_RULES_ENV,
@@ -12,6 +10,7 @@ import {
 } from '../../src/lib/persona/voice/fixedRules.ts';
 import { renderPersonaPrompt } from '../../src/lib/output/persona.ts';
 import { STYLE_HINT_MAX_CHARS, buildStyleHints } from '../../src/lib/persona/styleHints.ts';
+import { loadStyleHints } from '../../src/lib/persona/styleHintsLoader.ts';
 import { checkVoiceOutput, DEFAULT_VOICE_CHECK_LISTS } from '../../src/lib/persona/voice/outputCheck.ts';
 import {
   BRITISH_SPELLING_PAIRS,
@@ -103,9 +102,15 @@ describe('style hints with fixed rules', () => {
     assert.equal(appendFixedVoiceRules(hints, OFF), hints);
   });
 
-  it('the loader appends them to whatever the persona lookup returned', () => {
-    const src = readFileSync(join(import.meta.dirname, '../../src/lib/persona/styleHintsLoader.ts'), 'utf8');
-    assert.match(src, /return appendFixedVoiceRules\(await loadPersonaStyleHints\(userId, timeoutMs\)\);/);
+  it('the loader appends them to whatever the persona lookup returned', async () => {
+    const block = buildFixedVoiceRulesBlock(ON);
+    const seen: Array<[string, number]> = [];
+    const loadPersona = async (userId: string, timeoutMs: number) => { seen.push([userId, timeoutMs]); return hints; };
+    assert.equal(await loadStyleHints('u1', 50, { loadPersona, env: ON }), `${hints}\n\n${block}`);
+    assert.deepEqual(seen, [['u1', 50]]);
+    assert.equal(await loadStyleHints('u1', 50, { loadPersona: async () => '', env: ON }), block, 'rules even when no persona loads');
+    assert.equal(await loadStyleHints('u1', 50, { loadPersona, env: OFF }), hints, 'unchanged when switched off');
+    assert.equal(await loadStyleHints('u1', 50, { loadPersona: async () => '', env: OFF }), '');
   });
 });
 

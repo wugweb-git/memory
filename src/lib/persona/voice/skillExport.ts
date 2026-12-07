@@ -21,6 +21,23 @@ const TRAIT_LIMIT = 50;
 const PIECE_LIMIT = 5000;
 const VOICE_WORD_LIMIT = 12;
 
+/**
+ * Traits about how the owner decides, not how he writes. Left out at the source
+ * (owner, 2026-12-07): the skill holds style only.
+ */
+export const EXCLUDED_DECISION_TRAITS: readonly string[] = ['execution_focus', 'analytical_depth'];
+
+/** Words a model wrote about the owner's voice: a candidate for his review, never a sample or a rule. */
+export const SYNTHESIS_VOICE_LABEL = {
+  source: 'model' as const,
+  standing: 'candidate' as const,
+  note: 'Words a model wrote about his writing, not words he wrote. A candidate for the owner to accept or reject; never a sample and never a rule.',
+};
+
+/** Why every mode reads 0 today (owner accepted, 2026-12-07). */
+export const MODE_COUNTS_NOTE =
+  'Counts stay at 0 until the app keeps a record of each piece he wrote himself, with its kind. Every stored output today is a generated draft, so none counts as an example.';
+
 /** `OutputLog.personaSnapshot.source` written by the output generator. */
 const GENERATOR_SNAPSHOT_SOURCE = 'L4_active';
 
@@ -42,7 +59,7 @@ export interface SkillExportSnapshot {
       formality: number | null;
       passiveLikelihood: number | null;
       urgency: number | null;
-      synthesis: { voice: string };
+      synthesis: { voice: string; source: 'model'; standing: 'candidate'; note: string };
     };
   };
   traits: Array<{ traitName: string; traitValue: number; confidence: number; evidenceCount: number }>;
@@ -62,6 +79,7 @@ export interface SkillExportSnapshot {
     piecesSeen: number;
     unmapped: number;
     excluded: ModeExampleCounts['excluded'];
+    note: string;
   };
   rules: Array<{ id: string; text: string }>;
 }
@@ -136,11 +154,12 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
         formality: num(cs.formality),
         passiveLikelihood: num(cs.passiveLikelihood),
         urgency: num(cs.urgency),
-        synthesis: { voice: cleanVoiceWords(obj(cs.synthesis).voice) },
+        synthesis: { voice: cleanVoiceWords(obj(cs.synthesis).voice), ...SYNTHESIS_VOICE_LABEL },
       },
     },
     traits: input.traits
       .filter((t) => typeof t.traitName === 'string' && /^[\w-]{1,40}$/.test(t.traitName))
+      .filter((t) => !EXCLUDED_DECISION_TRAITS.includes(t.traitName as string))
       .slice(0, TRAIT_LIMIT)
       .map((t) => ({
         traitName: t.traitName as string,
@@ -178,6 +197,7 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
       piecesSeen: counts.piecesSeen,
       unmapped: counts.unmapped,
       excluded: counts.excluded,
+      note: MODE_COUNTS_NOTE,
     },
     rules: FIXED_VOICE_RULES.map((r) => ({ id: r.id, text: r.text })),
   };
@@ -242,7 +262,7 @@ export async function loadSkillExport(
       select: { confidenceScore: true, writingStyle: true, communicationStyle: true },
     }),
     db.behavioralTrait.findMany({
-      where: { userId },
+      where: { userId, traitName: { notIn: [...EXCLUDED_DECISION_TRAITS] } },
       orderBy: { confidence: 'desc' },
       take: TRAIT_LIMIT,
       select: { traitName: true, traitValue: true, confidence: true, evidenceCount: true },
