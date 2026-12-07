@@ -112,13 +112,13 @@ export const UniversalSync = ({ onCaptured }: { onCaptured?: () => void }) => {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://example.com/article…"
-            className="min-h-11 w-full rounded-xl border border-border-primary bg-bg-primary px-4 text-base text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-h-11 w-full rounded-radius-xl border border-border-primary bg-bg-primary px-4 text-base text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
         </div>
         <button
           type="submit"
           disabled={busy || !url.trim()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-radius-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
         >
           {busy && <Loader2 aria-hidden="true" size={16} className="motion-safe:animate-spin" />}
           {busy ? 'Fetching…' : 'Add link'}
@@ -130,7 +130,7 @@ export const UniversalSync = ({ onCaptured }: { onCaptured?: () => void }) => {
           <h3 className="text-sm font-medium text-text-primary">Recent links</h3>
           <ul className="max-h-60 space-y-2 overflow-y-auto pr-1">
             {links.map((item) => (
-              <li key={item.id} className="rounded-xl border border-border-primary bg-bg-secondary/40 px-3 py-2">
+              <li key={item.id} className="rounded-radius-xl border border-border-primary bg-bg-secondary/40 px-3 py-2">
                 <p className="truncate text-sm font-medium text-text-primary">{item.title}</p>
                 <p className="text-xs text-text-secondary">{item.host}{item.added ? `, added ${item.added}` : ''}</p>
               </li>

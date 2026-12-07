@@ -4,6 +4,18 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Upload, X, Check, Loader2, AlertCircle } from 'lucide-react';
 
+/** What a CSV's rows are. Matches the values /api/ingest/csv accepts. */
+const CSV_TYPES = [
+  { value: 'blog', label: 'Blog posts' },
+  { value: 'case_study', label: 'Case studies' },
+  { value: 'client', label: 'Clients' },
+  { value: 'profile', label: 'Profiles' },
+] as const;
+
+function fileExtension(name: string): string {
+  return name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+}
+
 /**
  * Direct-to-memory upload. Posts the file to /api/upload (multipart), which
  * parses PDF/HTML/text and runs the full ingestion pipeline
@@ -17,6 +29,7 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
   const [status, setStatus] = useState<'idle' | 'uploading' | 'success' | 'stalled' | 'error'>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
+  const [csvType, setCsvType] = useState<string>('blog');
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -35,10 +48,11 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
     setNeedsLogin(false);
 
     // CSV and DOCX have their own import routes that return a per-row summary.
-    const ext = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase();
+    const ext = fileExtension(file.name);
     const bulk = ext === 'csv' || ext === 'docx';
     const form = new FormData();
     form.append(bulk ? 'file' : 'filepond', file);
+    if (ext === 'csv') form.append('type', csvType);
 
     // XHR instead of fetch for real upload progress.
     const xhr = new XMLHttpRequest();
@@ -51,7 +65,8 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
       let body: { packetId?: string; reason?: string; error?: string; message?: string; total?: number; imported?: number; duplicates?: number; failed?: number } = {};
       try { body = JSON.parse(xhr.responseText); } catch { /* non-JSON */ }
       if (xhr.status === 200 && bulk) {
-        setStatus('success');
+        // Nothing imported and rows failed: show the summary as an error, not a success.
+        setStatus(!body.imported && body.failed ? 'error' : 'success');
         const parts = [`Imported ${body.imported ?? 0} of ${body.total ?? 0}`];
         if (body.duplicates) parts.push(`${body.duplicates} already in memory`);
         if (body.failed) parts.push(`${body.failed} failed`);
@@ -129,6 +144,22 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
               </button>
             )}
           </div>
+
+          {fileExtension(file.name) === 'csv' && (
+            <div className="space-y-1.5">
+              <label htmlFor="csv-type" className="block text-sm font-medium text-text-primary">What the rows are</label>
+              <select
+                id="csv-type"
+                name="type"
+                value={csvType}
+                disabled={uploading}
+                onChange={(e) => setCsvType(e.target.value)}
+                className="min-h-11 w-full rounded-xl border border-border-primary bg-bg-primary px-3 text-base text-text-primary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              >
+                {CSV_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </div>
+          )}
 
           {uploading && (
             <div className="space-y-1.5">

@@ -142,12 +142,13 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
           id="note-text"
           name="note"
           autoComplete="off"
+          readOnly={saving}
           value={text}
           rows={5}
           onChange={(e) => { setText(e.target.value); setFromVoice(false); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save(); }}
           placeholder="Type a note, for example: call the dentist on Friday…"
-          className="mt-2 w-full resize-y rounded-xl border border-border-primary bg-bg-primary px-4 py-3 text-base text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="mt-2 w-full resize-y rounded-radius-xl border border-border-primary bg-bg-primary px-4 py-3 text-base text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </div>
 
@@ -155,9 +156,9 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
         <button
           type="button"
           onClick={toggleRecording}
-          disabled={!SUPPORTED || saving}
+          disabled={!SUPPORTED}
           aria-pressed={recording}
-          className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
+          className={`inline-flex min-h-11 items-center gap-2 rounded-radius-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
             recording
               ? 'border-danger text-danger'
               : 'border-border-primary text-text-secondary hover:bg-bg-secondary'
@@ -170,7 +171,7 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
           type="button"
           onClick={save}
           disabled={saving || !text.trim()}
-          className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
+          className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-radius-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
         >
           {saving && <Loader2 aria-hidden="true" size={16} className="motion-safe:animate-spin" />}
           {saving ? 'Saving…' : 'Save note'}

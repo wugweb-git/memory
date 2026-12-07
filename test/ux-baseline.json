@@ -12,11 +12,6 @@
       "count": 1
     },
     {
-      "rule": "token-inline-radius",
-      "file": "src/app/component/KnowledgeSource.tsx",
-      "count": 1
-    },
-    {
       "rule": "touch-target",
       "file": "src/components/ui/button.tsx",
       "count": 3
