@@ -4,7 +4,8 @@ import { FIXED_VOICE_RULES, FIXED_VOICE_RULES_ENV } from '../../src/lib/persona/
 import {
   NO_POINTS,
   PERSONA_POINT_RULES,
-  PERSONA_VOICE_WORDS_IN_PROMPTS,
+  OWNER_ACCEPTED_VOICE_WORDS,
+  acceptedVoiceWords,
   coveredPoints,
   descriptorPoint,
   type PersonaPoint,
@@ -168,32 +169,52 @@ describe('chat hints: a covered point is left out', () => {
   });
 });
 
-// Owner ruling, 2026-12-07: hold the model-written voice words until he rules.
-describe('model-written voice words are held', () => {
-  it('the switch is off', () => {
-    assert.equal(PERSONA_VOICE_WORDS_IN_PROMPTS, false);
+// Owner ruling R-017, 2026-12-07: five of the model-written voice words are his; the rest are held.
+describe('model-written voice words: only the accepted ones reach a prompt', () => {
+  it('the accepted list is the five words he ticked, lower case', () => {
+    assert.deepEqual([...OWNER_ACCEPTED_VOICE_WORDS], ['direct', 'architectural', 'philosophical', 'concise', 'modular']);
   });
 
-  it('the draft prompt leaves them out by default and keeps the rest of the profile', () => {
+  it('filters by the list, trimmed, without regard to case, each word once', () => {
+    assert.deepEqual(acceptedVoiceWords(' Direct ,ARCHITECTURAL, declarative, engaging, direct, bold'), ['Direct', 'ARCHITECTURAL']);
+    assert.deepEqual(acceptedVoiceWords(['modular', 7, 'concise']), ['modular', 'concise']);
+    assert.deepEqual(acceptedVoiceWords('declarative, engaging'), []);
+    assert.deepEqual(acceptedVoiceWords(undefined), []);
+    assert.deepEqual(acceptedVoiceWords('direct, calm', ['calm']), ['calm']);
+  });
+
+  it('the draft prompt carries the accepted words and not declarative or an unknown word', () => {
     const block = buildPersonaBlock(DATA);
-    assert.doesNotMatch(block, /Write like someone who is|architectural|philosophical|declarative/);
+    assert.match(block, /Write like someone who is: direct, architectural, philosophical, concise, modular\./);
+    assert.doesNotMatch(block, /declarative/);
+    const extra = { ...DATA, profile: { ...PROFILE, communicationStyle: { ...PROFILE.communicationStyle, synthesis: { voice: 'Engaging, Modular, declarative, visionary', strengths: ['signal clarity'] } } } };
+    const withUnknown = buildPersonaBlock(extra);
+    assert.match(withUnknown, /Write like someone who is: Modular\./);
+    assert.doesNotMatch(withUnknown, /engaging|declarative|visionary/i);
+    assert.match(renderPersonaPrompt(DATA, ON), /Write like someone who is: direct, architectural/);
+    assert.match(renderPersonaPrompt(DATA, OFF), /Write like someone who is: direct, architectural/);
+  });
+
+  it('the line is left out when no accepted word remains, and the rest of the profile stays', () => {
+    const none = { ...DATA, profile: { ...PROFILE, communicationStyle: { ...PROFILE.communicationStyle, synthesis: { voice: 'declarative, engaging', strengths: ['signal clarity'] } } } };
+    const block = buildPersonaBlock(none);
+    assert.doesNotMatch(block, /Write like someone who is/);
     assert.match(block, /Display name: Owner\./);
     assert.match(block, /Strengths to lean on: signal clarity\./);
-    assert.doesNotMatch(renderPersonaPrompt(DATA, ON), /Write like someone who is/);
-    assert.doesNotMatch(renderPersonaPrompt(DATA, OFF), /Write like someone who is/);
+    assert.doesNotMatch(buildPersonaBlock(DATA, { acceptedVoiceWords: [] }), /Write like someone who is/);
   });
 
-  it('the chat hints leave them out by default and keep the strengths', () => {
+  it('the chat hints carry the accepted words only', () => {
     const out = buildStyleHints({ confidenceScore: 0.9, communicationStyle: PROFILE.communicationStyle });
-    assert.doesNotMatch(out, /architectural|philosophical|modular|declarative|\bdirect\b/);
-    assert.match(out, /communication: signal clarity/);
-    const legacy = buildStyleHints({ confidenceScore: 0.9, communicationStyle: { voice: 'architectural', tone: 'calm' } });
-    assert.doesNotMatch(legacy, /architectural/);
+    assert.match(out, /communication: direct, architectural, philosophical, concise/);
+    assert.doesNotMatch(out, /declarative/);
+    const unknown = buildStyleHints({ confidenceScore: 0.9, communicationStyle: { synthesis: { voice: 'engaging, declarative', strengths: ['signal clarity'] } } });
+    assert.doesNotMatch(unknown, /engaging|declarative/);
+    assert.match(unknown, /communication: signal clarity/);
+    const legacy = buildStyleHints({ confidenceScore: 0.9, communicationStyle: { voice: 'visionary, modular', tone: 'calm' } });
+    assert.doesNotMatch(legacy, /visionary/);
+    assert.match(legacy, /modular/);
     assert.match(legacy, /calm/);
-  });
-
-  it('with the switch on they come back, unchanged', () => {
-    assert.match(buildPersonaBlock(DATA, { includeVoiceWords: true }), /Write like someone who is: direct, architectural, philosophical, concise, modular, declarative\./);
-    assert.match(buildStyleHints({ confidenceScore: 0.9, communicationStyle: PROFILE.communicationStyle }, { includeVoiceWords: true }), /direct, architectural, philosophical, concise/);
+    assert.equal(buildStyleHints({ confidenceScore: 0.9, communicationStyle: { synthesis: { voice: 'declarative' } } }), '');
   });
 });

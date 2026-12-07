@@ -23,7 +23,7 @@
  */
 
 import { latestPatternsByType, type PatternRow } from "../persona/pattern-cleanup";
-import { NO_POINTS, PERSONA_VOICE_WORDS_IN_PROMPTS, type PersonaPoint } from "../persona/voice/precedence";
+import { NO_POINTS, OWNER_ACCEPTED_VOICE_WORDS, acceptedVoiceWords, type PersonaPoint } from "../persona/voice/precedence";
 
 export { latestPatternsByType };
 
@@ -78,8 +78,8 @@ function baseBlock(covered: ReadonlySet<PersonaPoint>): string {
 export interface PersonaBlockOptions {
   /** Points a confirmed voice rule covers; the persona's own line on each is left out. */
   covered?: ReadonlySet<PersonaPoint>;
-  /** Model-written voice words in the prompt. Defaults to PERSONA_VOICE_WORDS_IN_PROMPTS (off). */
-  includeVoiceWords?: boolean;
+  /** The voice words allowed into the prompt. Defaults to OWNER_ACCEPTED_VOICE_WORDS (owner ruling R-017). */
+  acceptedVoiceWords?: readonly string[];
 }
 
 function structureRule(s: Rec, covered: ReadonlySet<PersonaPoint>): string[] {
@@ -126,7 +126,7 @@ export function buildPersonaBlock(input: PersonaBlockInput, opts: PersonaBlockOp
   const { profile, traits } = input;
   const patterns = latestPatternsByType(input.patterns);
   const covered = opts.covered ?? NO_POINTS;
-  const includeVoiceWords = opts.includeVoiceWords ?? PERSONA_VOICE_WORDS_IN_PROMPTS;
+  const accepted = opts.acceptedVoiceWords ?? OWNER_ACCEPTED_VOICE_WORDS;
 
   if (!profile && patterns.length === 0 && traits.length === 0) return baseBlock(covered);
 
@@ -146,8 +146,8 @@ export function buildPersonaBlock(input: PersonaBlockInput, opts: PersonaBlockOp
   const name = clip(profile?.displayName, 80);
   if (name) lines.push(`Display name: ${name}.`);
 
-  // Held until the owner rules on the words (2026-12-07): see PERSONA_VOICE_WORDS_IN_PROMPTS.
-  const voice = includeVoiceWords ? clip(synthesis.voice, MAX_VOICE) : null;
+  // Only the words the owner accepted (R-017, 2026-12-07); the line is left out when none remain.
+  const voice = clip(acceptedVoiceWords(synthesis.voice, accepted).join(", "), MAX_VOICE);
   if (voice) lines.push(`Write like someone who is: ${endSentence(voice)}.`);
 
   const bio = clip(writing.bioSummary, MAX_BIO);
