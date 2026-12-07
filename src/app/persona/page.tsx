@@ -10,6 +10,8 @@ import { EmptyState, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog, buildRollbackDescription, useConfirm } from '@/components/ui/confirm-dialog';
 import { describeReason, groupTimeline, rollbackIdOf, type LogRow } from '@/lib/persona/rebuild-log';
 import { refreshLabel, type RefreshStatus } from '@/lib/persona/refresh-status';
+import { DENSITY_OPTIONS, START_PAGES, resolveDensity, resolveStartPage } from '@/lib/persona/adaptive-defaults';
+import { applyDensity } from '@/lib/persona/density-client';
 
 type Trait = { id: string; traitName: string; traitValue: number; confidence: number; evidenceCount: number };
 type EvolutionLog = { id: string; changedField: string | null; oldValue: unknown; newValue: unknown; reason: string | null; confidenceDelta: number | null; createdAt: string };
@@ -155,7 +157,10 @@ export default function PersonaIntelligencePage() {
       ]);
       if (p.status === 'fulfilled') setProfile(p.value);
       if (t.status === 'fulfilled') setTraits(Array.isArray(t.value) ? t.value : []);
-      if (a.status === 'fulfilled') setAdaptive(a.value);
+      if (a.status === 'fulfilled') {
+        setAdaptive(a.value);
+        if (typeof a.value?.uiDensity === 'string') applyDensity(a.value.uiDensity);
+      }
       if (d.status === 'fulfilled') setTimeline(Array.isArray(d.value?.timeline) ? d.value.timeline : []);
       if (d.status === 'fulfilled') setLastRefresh(d.value?.lastRefresh ?? null);
       const failedCount = [p, t, a, d].filter((x) => x.status === 'rejected').length;
@@ -305,6 +310,7 @@ export default function PersonaIntelligencePage() {
         body: JSON.stringify({ [field]: value }),
       });
       if (!res.ok) throw new Error(`Update failed (${res.status}). Try again.`);
+      if (field === 'uiDensity') applyDensity(value);
       setNotice('Interface preference saved.');
       await fetchData(userId);
     } catch (e) {
@@ -511,36 +517,53 @@ export default function PersonaIntelligencePage() {
       <section className="glass-panel rounded-3xl border border-border-secondary p-5 space-y-3">
         <h2 className="text-base font-semibold text-text-primary">Adaptive interface</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {[
-            { label: 'Output length', field: 'preferredOutputLength' as const, options: ['short', 'medium', 'long'], hint: 'Default length for new Output studio drafts. Never above the platform limit.' },
-            { label: 'Mode', field: 'preferredMode' as const, options: ['operator', 'founder', 'architect'], hint: 'Default mode for Cognitive Decide.' },
-          ].map((ctrl) => (
-            <div key={ctrl.field} role="group" aria-labelledby={`adaptive-${ctrl.field}`} className="space-y-1">
+          {([
+            {
+              label: 'Output length',
+              field: 'preferredOutputLength',
+              options: ['short', 'medium', 'long'].map((v) => ({ value: v, label: v })),
+              selected: adaptive?.preferredOutputLength ?? null,
+              hint: 'Default length for new Output studio drafts. Never above the platform limit.',
+            },
+            {
+              label: 'Mode',
+              field: 'preferredMode',
+              options: ['operator', 'founder', 'architect'].map((v) => ({ value: v, label: v })),
+              selected: adaptive?.preferredMode ?? null,
+              hint: 'Default mode for Cognitive Decide.',
+            },
+            {
+              label: 'UI density',
+              field: 'uiDensity',
+              options: DENSITY_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+              selected: adaptive ? resolveDensity(adaptive.uiDensity) : null,
+              hint: 'Spacing in lists and cards across the app. Compact fits more on screen.',
+            },
+            {
+              label: 'Start page',
+              field: 'preferredNavigationStyle',
+              options: START_PAGES.map((o) => ({ value: o.value, label: o.label })),
+              selected: adaptive ? resolveStartPage(adaptive.preferredNavigationStyle) : null,
+              hint: 'Where you land after signing in. A link to a specific page still opens that page.',
+            },
+          ] as Array<{ label: string; field: keyof AdaptiveProfile; options: Array<{ value: string; label: string }>; selected: string | null; hint: string }>).map((ctrl) => (
+            <div key={ctrl.field} role="group" aria-labelledby={`adaptive-${ctrl.field}`} aria-describedby={`adaptive-${ctrl.field}-hint`} className="space-y-1">
               <p id={`adaptive-${ctrl.field}`} className="text-xs font-medium text-text-secondary">{ctrl.label}</p>
-              <p className="text-xs text-text-tertiary">{ctrl.hint}</p>
+              <p id={`adaptive-${ctrl.field}-hint`} className="text-xs text-text-tertiary">{ctrl.hint}</p>
               <div className="flex flex-wrap gap-2">
                 {ctrl.options.map((opt) => (
                   <button
-                    key={opt}
+                    key={opt.value}
                     type="button"
-                    aria-pressed={adaptive?.[ctrl.field] === opt}
+                    aria-pressed={ctrl.selected === opt.value}
                     disabled={saving}
-                    onClick={() => updateAdaptive(ctrl.field, opt)}
-                    className={`min-h-11 px-4 rounded-lg border text-sm font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${adaptive?.[ctrl.field] === opt ? 'bg-text-primary text-bg-primary border-text-primary' : 'border-border-secondary text-text-primary hover:bg-bg-secondary'} disabled:opacity-50`}
+                    onClick={() => updateAdaptive(ctrl.field, opt.value)}
+                    className={`min-h-11 px-4 rounded-lg border text-sm font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${ctrl.selected === opt.value ? 'bg-text-primary text-bg-primary border-text-primary' : 'border-border-secondary text-text-primary hover:bg-bg-secondary'} disabled:opacity-50`}
                   >
-                    {opt.replace(/-/g, ' ')}
+                    {opt.label}
                   </button>
                 ))}
               </div>
-            </div>
-          ))}
-          {[
-            { label: 'UI density', field: 'uiDensity' },
-            { label: 'Navigation', field: 'preferredNavigationStyle' },
-          ].map((item) => (
-            <div key={item.field} className="space-y-1">
-              <p className="text-xs font-medium text-text-secondary">{item.label}</p>
-              <p className="text-xs text-text-tertiary">Not used yet</p>
             </div>
           ))}
         </div>

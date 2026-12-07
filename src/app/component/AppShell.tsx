@@ -17,6 +17,7 @@ import {
 import { IDENTITY_CONFIG } from '@/config/identity';
 import { toSessionView } from '@/lib/auth/session-view';
 import { UI_API } from '@/lib/api/endpoints';
+import { applyDensity } from '@/lib/persona/density-client';
 
 type AppShellProps = {
   children: React.ReactNode;
@@ -120,6 +121,28 @@ export function AppShell({ children, bottomDock = false }: AppShellProps) {
       document.removeEventListener('pointerdown', onPointer);
     };
   }, [accountOpen]);
+
+  // Saved UI density (R12): the layout applies the remembered value before paint;
+  // this syncs it with the owner's saved profile once per tab session.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('ip.density.synced')) return;
+    } catch {
+      /* no sessionStorage: sync every load */
+    }
+    fetch('/api/persona/adaptive-ui', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || typeof j.uiDensity !== 'string') return;
+        applyDensity(j.uiDensity);
+        try {
+          sessionStorage.setItem('ip.density.synced', '1');
+        } catch {
+          /* ignore */
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Runtime module flags (toggled from /system). Until they load, the static
   // config-filtered nav renders as-is — no flash of hidden modules re-appearing.

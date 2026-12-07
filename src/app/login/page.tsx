@@ -9,6 +9,7 @@ import { haptic } from '@/lib/pwa/browser';
 import { APP_BRAND } from '@/config/ui-content';
 import { hasDevicePasskey, platformPasskeySupported, signInWithPasskey } from '@/lib/passkey-client';
 import { timeoutSignal } from '@/lib/ui/fetch-timeout';
+import { resolvePostSignInPath } from '@/lib/persona/adaptive-defaults';
 
 type SessionUser = { id: string; email: string; role: string };
 
@@ -68,6 +69,22 @@ function LoginForm() {
       ? next
       : '/console';
 
+  // Where to go once signed in: a specific page the owner was sent from wins; otherwise
+  // the start page saved under Persona, Adaptive interface (R12). Falls back to safeNext.
+  async function destination(): Promise<string> {
+    if (safeNext !== '/console') return safeNext;
+    const t = timeoutSignal(3_000);
+    try {
+      const res = await fetch('/api/persona/adaptive-ui', { credentials: 'include', signal: t.signal });
+      const profile = res.ok ? await res.json().catch(() => null) : null;
+      return resolvePostSignInPath({ safeNext, savedNavigation: profile?.preferredNavigationStyle });
+    } catch {
+      return safeNext;
+    } finally {
+      t.clear();
+    }
+  }
+
   useEffect(() => {
     const id = requestAnimationFrame(() => setRevealed(true));
     return () => cancelAnimationFrame(id);
@@ -87,7 +104,7 @@ function LoginForm() {
       await signInWithPasskey(remember);
       setStatus('Signed in');
       haptic('success');
-      window.location.assign(safeNext);
+      window.location.assign(await destination());
     } catch (err: unknown) {
       setStatus('');
       setError(err instanceof Error ? err.message : 'Passkey sign-in failed. Use your email and password instead.');
@@ -103,7 +120,7 @@ function LoginForm() {
         // Only owner (admin) sessions can use the private app. A non-admin
         // session would be bounced back here by middleware (redirect loop),
         // so show the signed-in card instead of auto-redirecting.
-        if (u && u.role === 'admin') window.location.replace(safeNext);
+        if (u && u.role === 'admin') destination().then((to) => window.location.replace(to));
       })
       .catch(() => setUser(null))
       .finally(() => setChecking(false));
@@ -146,7 +163,7 @@ function LoginForm() {
       setStatus('Signed in');
       // Hard navigation so the fresh session cookie is sent and the dashboard
       // (and PWA shell) loads with it.
-      window.location.assign(safeNext);
+      window.location.assign(await destination());
     } catch (err: unknown) {
       t.clear();
       setStatus('');
