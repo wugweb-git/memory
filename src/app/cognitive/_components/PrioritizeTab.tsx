@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ListOrdered } from 'lucide-react';
 import { errorFlags, postJson, currentUserId, Intent, Card, PrimaryButton, ErrorBox, SkeletonCard, Meter } from './shared';
 
-type Mode = 'architect' | 'founder' | 'operator';
+type Mode = 'operator';
 const MAX_ITEMS = 10;
 
 export const PrioritizeTab: React.FC<{ mode: Mode }> = ({ mode }) => {

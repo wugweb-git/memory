@@ -43,7 +43,7 @@ export const HistoryTab: React.FC = () => {
 
   useEffect(() => { load(); }, []);
 
-  const intent = <Intent title="What did I decide?">A timeline of every run, newest first. Open one to review it or leave feedback.</Intent>;
+  const intent = <Intent title="What did I decide?">A timeline of every Decide run, newest first. Open one to review it or change your mark.</Intent>;
 
   if (error) return <div className="space-y-5">{intent}<ErrorBox message={error} onRetry={load} /></div>;
 
@@ -54,7 +54,7 @@ export const HistoryTab: React.FC = () => {
       {items === null ? <SkeletonCard label="Loading timeline" /> : null}
 
       {items && items.length === 0 ? (
-        <EmptyState icon={<History size={28} strokeWidth={1.5} aria-hidden="true" />} title="No runs yet" hint="Run Decide, Evaluate or Rank and each result is saved here so you can review it later." />
+        <EmptyState icon={<History size={28} strokeWidth={1.5} aria-hidden="true" />} title="No runs yet" hint="Run Decide and each result is saved here so you can review it later." />
       ) : null}
 
       {items && items.length > 0 ? (
@@ -101,7 +101,7 @@ export const HistoryTab: React.FC = () => {
                         </ol>
                       ) : null}
                       {out.reasoning ? <p className="text-xs text-text-tertiary">{out.reasoning}</p> : null}
-                      <FeedbackBar decisionId={h.id} />
+                      <FeedbackBar decisionId={h.id} current={h.lastFeedback ?? null} />
                     </div>
                   ) : null}
                 </div>

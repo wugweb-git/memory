@@ -12,8 +12,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ recommendations });
   } catch (err: any) {
     console.error("[API/Recommendations]", err);
+    // Safe error: no raw error text reaches the client (N15).
     return NextResponse.json(
-      { recommendations: [], error: err.message },
+      { recommendations: [], error: "Recommendations are unavailable right now. Try again." },
       { status: 500 },
     );
   }

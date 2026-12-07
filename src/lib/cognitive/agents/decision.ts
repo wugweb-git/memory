@@ -11,8 +11,10 @@ export async function runDecisionAgent(params: {
   mode: string;
   externalInput?: string | null;
   modelName: string;
+  /** Shared brain time budget (epoch ms), the same one the reasoner used. */
+  deadline?: number;
 }): Promise<string> {
-  const { analysis, context, mode, externalInput, modelName } = params;
+  const { analysis, context, mode, externalInput, modelName, deadline } = params;
 
   const prompt = `MODE: ${mode}
 
@@ -44,5 +46,6 @@ OUTPUT JSON ONLY (no markdown):
     modelName,
     'You are the Decision Engine agent. Output strict JSON only — no markdown, no prose outside JSON.',
     0.1,
+    { deadline },
   );
 }

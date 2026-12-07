@@ -58,7 +58,7 @@ export async function generateRecommendations(userId: string): Promise<Recommend
     postgres.outputLog.count({ where: { userId, status: 'draft' } }).catch(() => 0),
     postgres.publishingQueue.count({ where: { status: 'dead' } }).catch(() => 0),
     postgres.publishingQueue.count({ where: { status: { in: ['queued', 'scheduled'] } } }).catch(() => 0),
-    postgres.decisionLog.findFirst({ orderBy: { createdAt: 'desc' }, select: { createdAt: true } }).catch(() => null),
+    postgres.decisionLog.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }).catch(() => null),
     memoryStats.then((m) => m.backlog).catch(() => 0),
     memoryStats.then((m) => m.needs_attention).catch(() => 0),
     postgres.profile.findFirst({ select: { avatarUrl: true, sections: true } }).catch(() => null),
@@ -134,7 +134,7 @@ export async function generateRecommendations(userId: string): Promise<Recommend
     candidates.push({
       id: 'run-decision',
       title: latestDecision ? 'No decision in over a week — run one' : 'Run your first decision',
-      reason: 'The brain gives direction only when you ask it. Architect, founder or operator mode.',
+      reason: 'The brain gives direction only when you ask it. Each run is saved in History.',
       href: '/cognitive',
       signal: 0.8,
       confidence: 0.75,

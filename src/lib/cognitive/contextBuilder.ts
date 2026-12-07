@@ -1,4 +1,5 @@
 import { postgres } from "../db/postgres";
+import { groundingTerms } from "./grounding";
 
 /**
  * Context Builder (L3.0)
@@ -10,23 +11,24 @@ import { postgres } from "../db/postgres";
  * Rules:
  *   - Only verified entities (never unverified)
  *   - Scoped to PROD test_run_id to prevent test data leaking into decisions
- *   - Max 20 entities, 30 relationships, 20 signals
+ *   - Max 40 entities (fallback and stop-word names dropped), 30 relationships, 20 signals
  *   - Last 3 decisions for deduplication
  *   - Throws ContextBuildError if the DB is unavailable (no mock fallback)
  */
 export async function buildContext(userId: string) {
   try {
-    // All 5 queries run in parallel — never sequential
-    const [entities, relationships, signals, recentDecisions, intelligence] = await Promise.all([
+    // Entities first: relationships are read only between these, so names are readable and nothing dangles.
+    const [rawEntities, signals, recentDecisions, intelligence] = await Promise.all([
 
-      // 1. Verified entities from L2.5 semantic graph
+      // 1. Verified entities from L2.5 semantic graph. Fallback entities (M4 R1) never reach the brain.
       postgres.entity.findMany({
         where: {
           verified: true,
+          fallback: false,
           processing_state: "complete",
           test_run_id: "PROD"
         },
-        take: 20,
+        take: 40,
         orderBy: { occurrences: "desc" },
         select: {
           id: true,
@@ -35,22 +37,6 @@ export async function buildContext(userId: string) {
           confidence: true,
           normalized_name: true,
           occurrences: true
-        }
-      }),
-
-      // 2. Verified relationships from L2.5
-      postgres.relationship.findMany({
-        where: {
-          verified: true,
-          test_run_id: "PROD"
-        },
-        take: 30,
-        orderBy: { timestamp: "desc" },
-        select: {
-          from_entity_id: true,
-          to_entity_id: true,
-          type: true,
-          confidence: true
         }
       }),
 
@@ -67,7 +53,7 @@ export async function buildContext(userId: string) {
         }
       }),
 
-      // 4. Last 3 L3 decisions for deduplication in dedup.ts
+      // 4. Last 3 Decide runs for deduplication (Evaluate and Rank no longer write here, R3)
       postgres.decisionLog.findMany({
         where: { userId },
         take: 3,
@@ -84,6 +70,37 @@ export async function buildContext(userId: string) {
           return { traits: [], preferences: [], persona: {}, degraded: true };
         })
     ]);
+
+    // Entities whose name has no meaningful word (for example "What") carry no meaning for the brain (R7).
+    const entities = rawEntities.filter((e) => groundingTerms([e.name]).size > 0);
+    const ids = entities.map((e) => e.id);
+    const names = new Map(entities.map((e) => [e.id, e.name]));
+
+    // 2. Verified relationships between kept entities only, with readable names (M4 R9)
+    const relRows = ids.length === 0 ? [] : await postgres.relationship.findMany({
+      where: {
+        verified: true,
+        test_run_id: "PROD",
+        from_entity_id: { in: ids },
+        to_entity_id: { in: ids },
+      },
+      take: 30,
+      orderBy: { timestamp: "desc" },
+      select: {
+        from_entity_id: true,
+        to_entity_id: true,
+        type: true,
+        confidence: true
+      }
+    });
+    const relationships = relRows
+      .map((r) => ({
+        from: names.get(r.from_entity_id),
+        to: names.get(r.to_entity_id),
+        type: r.type,
+        confidence: r.confidence,
+      }))
+      .filter((r) => r.from && r.to);
 
     return {
       entities,

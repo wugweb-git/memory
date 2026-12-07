@@ -7,7 +7,7 @@ import { dailyLimitResponse } from '@/lib/cognitive/limit-response';
 import { aiErrorResponse } from '@/lib/ai/error-messages';
 import { readJsonObject, badRequest } from '@/lib/validation/http';
 import { resolveUserId, parseMode, parseItems } from '@/lib/cognitive/validation';
-import { logDecisionNeon } from '@/lib/cognitive/logging/neon';
+import { reconcileRanking } from '@/lib/cognitive/rank-items';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -21,6 +21,8 @@ export const maxDuration = 60;
  *
  * Input contract:  { user_id: string, items: string[], mode?: string }
  * Output contract: { ranked: [{ item, rank, reason, signal_match }], confidence, reasoning }
+ * Every input item appears once in ranked[], whatever the model returned (R9).
+ * Empty context makes no model call. Ranks are not written to decision_logs (R3).
  */
 export async function POST(req: NextRequest) {
   const actor = requireOwner(req);
@@ -42,6 +44,12 @@ export async function POST(req: NextRequest) {
 
     // 1. Build bounded context (read-only)
     const context = await buildContext(user_id);
+    if (context.entities.length === 0 && context.signals.length === 0) {
+      return NextResponse.json({
+        status: 'insufficient_data',
+        message: 'Not enough memory data to rank these yet. Ingest more packets first.',
+      });
+    }
 
     // 2. Mode-aware prioritization prompt
     const modeGuide: Record<string, string> = {
@@ -70,7 +78,6 @@ GUARDRAILS:
 - signal_match MUST reference a specific entity name or signal type from context above.
 - reason must be specific — no generic statements like "this is important".
 - Rank all ${items.length} items. Include every item in ranked[].
-- Max 5 recommendations are enforced — but rank all items regardless.
 
 OUTPUT JSON ONLY (no markdown fences):
 {
@@ -87,7 +94,7 @@ OUTPUT JSON ONLY (no markdown fences):
 }`;
 
     // 3. Run LLM
-    const raw = await runLLM(prompt);
+    const raw = await runLLM(prompt, { maxTokens: 700 });
     const clean = raw.replace(/```json|```/g, '').trim();
 
     let output: any;
@@ -108,15 +115,12 @@ OUTPUT JSON ONLY (no markdown fences):
       output.ranked = [];
     }
 
-    // 5. Sanitize confidence
-    output.ranked = output.ranked.slice(0, items.length);
+    // 5. Keep only what matches the input, once each (R9)
+    output.ranked = reconcileRanking(items, output.ranked);
     if (typeof output.confidence !== 'number' || Number.isNaN(output.confidence)) {
       output.confidence = 0.5;
     }
     output.confidence = Math.min(1, Math.max(0, output.confidence));
-
-    // 6. Store in decision_logs
-    await logDecisionNeon({ userId: user_id, mode, context, output });
 
     return NextResponse.json(output);
 

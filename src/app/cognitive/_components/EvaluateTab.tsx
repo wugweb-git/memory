@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Target, Check, X, ListChecks, FileText } from 'lucide-react';
 import { errorFlags, postJson, currentUserId, Intent, Card, PrimaryButton, ErrorBox, SkeletonCard, ScoreRing, Meter, toneForScore } from './shared';
 
-type Mode = 'architect' | 'founder' | 'operator';
+type Mode = 'operator';
 const MIN = 10;
 
 const VERDICT_STYLE = {

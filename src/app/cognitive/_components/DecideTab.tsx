@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Zap, TrendingDown, Compass } from 'lucide-react';
 import { errorFlags, postJson, currentUserId, Intent, Card, PrimaryButton, ErrorBox, SkeletonCard, Meter, FeedbackBar, Eyebrow } from './shared';
 
-type Mode = 'architect' | 'founder' | 'operator';
+type Mode = 'operator';
 
 const PRIORITY_STYLE = {
   high: 'bg-danger/10 text-danger border-danger/30',
@@ -87,6 +87,17 @@ export const DecideTab: React.FC<{ mode: Mode }> = ({ mode }) => {
 
       {!loading && output ? (
         <div className="space-y-4">
+          {Array.isArray(output.critic_issues) && output.critic_issues.length > 0 ? (
+            <Card eyebrow="Checks" tone="warning">
+              <ul className="space-y-2">
+                {output.critic_issues.map((issue: string, i: number) => (
+                  <li key={i} className="text-sm text-text-secondary">{issue}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-text-tertiary mt-2">These checks lowered the confidence shown below.</p>
+            </Card>
+          ) : null}
+
           <div className="rounded-2xl border border-accent/30 bg-accent/5 p-5 space-y-4">
             <div className="flex items-center gap-2 text-accent-ink">
               <Compass size={16} aria-hidden="true" />
@@ -129,6 +140,18 @@ export const DecideTab: React.FC<{ mode: Mode }> = ({ mode }) => {
             </Card>
           ) : null}
 
+          {output.opportunities?.length > 0 ? (
+            <Card eyebrow="Opportunities">
+              <ul className="space-y-2.5">
+                {output.opportunities.map((o: string, i: number) => (
+                  <li key={i} className="flex items-start gap-2.5 text-sm text-text-secondary">
+                    <Compass size={14} className="text-accent mt-0.5 shrink-0" aria-hidden="true" /> {o}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+
           {output.gaps?.length > 0 ? (
             <Card eyebrow="Gaps noticed" tone="warning">
               <ul className="space-y-2">
@@ -148,7 +171,7 @@ export const DecideTab: React.FC<{ mode: Mode }> = ({ mode }) => {
             </details>
           ) : null}
 
-          {output.decision_id ? <FeedbackBar decisionId={output.decision_id} /> : null}
+          {output.decision_id ? <FeedbackBar decisionId={output.decision_id} current={output.mark ?? null} /> : null}
         </div>
       ) : null}
     </div>
