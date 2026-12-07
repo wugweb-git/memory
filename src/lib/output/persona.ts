@@ -6,7 +6,7 @@ export type PersonaContext = PersonaBlockInput & {
   profile: Awaited<ReturnType<typeof postgres.personaProfile.findUnique>>;
 };
 
-/** The rows the persona prompt is built from (kept as a name for the voice tests). */
+/** Input of the pure prompt renderer: the persona rows, as loaded. */
 export type PersonaPromptData = PersonaBlockInput;
 
 /**
@@ -24,9 +24,9 @@ export async function loadPersonaContext(userId: string): Promise<PersonaContext
 }
 
 /**
- * Pure: the persona as plain instructions (persona-block.ts), followed by the
- * owner's fixed voice rules as their own block (voice/fixedRules.ts).
- * `VOICE_FIXED_RULES=off` leaves the fixed block out.
+ * Pure: the persona block as plain instructions (see persona-block.ts), followed by
+ * the owner's fixed voice rules as their own block (see fixedRules.ts;
+ * `VOICE_FIXED_RULES=off` leaves the rules out and the block is then unchanged).
  */
 export function renderPersonaPrompt(
   data: PersonaPromptData,
@@ -35,7 +35,7 @@ export function renderPersonaPrompt(
   return appendFixedVoiceRules(buildPersonaBlock(data), env);
 }
 
-/** Resolves the Layer 4 persona for a draft prompt. */
+/** Resolves the Layer 4 Digital Twin persona for a user, with the fixed voice rules. */
 export async function resolvePersona(userId: string, context?: PersonaContext): Promise<string> {
   const ctx = context ?? (await loadPersonaContext(userId));
   return renderPersonaPrompt(ctx);

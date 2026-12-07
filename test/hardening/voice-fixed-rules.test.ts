@@ -9,6 +9,7 @@ import {
   fixedVoiceRulesEnabled,
 } from '../../src/lib/persona/voice/fixedRules.ts';
 import { renderPersonaPrompt } from '../../src/lib/output/persona.ts';
+import { buildPersonaBlock } from '../../src/lib/output/persona-block.ts';
 import { STYLE_HINT_MAX_CHARS, buildStyleHints } from '../../src/lib/persona/styleHints.ts';
 import { loadStyleHints } from '../../src/lib/persona/styleHintsLoader.ts';
 import { checkVoiceOutput, DEFAULT_VOICE_CHECK_LISTS } from '../../src/lib/persona/voice/outputCheck.ts';
@@ -58,7 +59,7 @@ describe('fixed owner rules', () => {
 });
 
 describe('persona prompt block', () => {
-  it('keeps the hardcoded base persona as the fallback, then adds the fixed rules', () => {
+  it('keeps the base persona as the fallback, then adds the fixed rules', () => {
     const out = renderPersonaPrompt(EMPTY, ON);
     assert.match(out, /^BASE PERSONALITY:\nTone: Professional, punchy, high-signal, zero fluff\./);
     assert.match(out, /Guardrails: Do not use generic motivational quotes, passive voice, corporate buzzwords\./);
@@ -77,11 +78,10 @@ describe('persona prompt block', () => {
   it('is unchanged when switched off', () => {
     for (const data of [EMPTY, FULL]) {
       const off = renderPersonaPrompt(data, OFF);
+      assert.equal(off, buildPersonaBlock(data));
       assert.doesNotMatch(off, /FIXED VOICE RULES/);
       assert.equal(renderPersonaPrompt(data, ON), `${off}\n\n${buildFixedVoiceRulesBlock(ON)}`);
     }
-    assert.ok(renderPersonaPrompt(EMPTY, OFF).endsWith('corporate buzzwords.'));
-    assert.ok(renderPersonaPrompt(FULL, OFF).endsWith('Structured with clean dividers.'));
   });
 });
 

@@ -2,7 +2,7 @@ import { runTextLLM } from "../cognitive/llm";
 import { loadPersonaContext, resolvePersona } from "./persona";
 import { postgres } from "../db/postgres";
 import { enforcePersonaStyle } from "@/lib/persona/style";
-import { draftStyleFor } from "./draft-style";
+import { draftStyleFor, lengthRuleFor } from "./draft-style";
 import { resolveDraftLength } from "@/lib/persona/adaptive-defaults";
 import { getAdaptiveUiContext } from "@/lib/adaptive-ui/context";
 import { persistFingerprint } from "@/lib/persona/fingerprint";
@@ -75,7 +75,7 @@ export async function generateArtifact(params: {
     4. DIRECT, high-signal tone.
     5. The output must be ready to publish immediately.
     6. Platform Rules: ${PLATFORM_CONSTRAINTS[platform]}
-    7. Length: no more than ${length.words} words.
+${lengthRuleFor(platform, length.words)}
 
     OUTPUT:
     Return only the content of the post. No markdown headers. No commentary.
