@@ -548,6 +548,13 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "said": "Approved the boundary between Voice and the persona layer of Identity Prism: Voice owns rules, samples and rulings; the persona layer owns measures and traits; this skill folder stays the master copy of the approved rules until the app can hold samples and rulings",
       "effect": "Not a voice rule; where the voice lives. Restates R-002 for now",
       "where": "same"
+    },
+    {
+      "id": "R-017",
+      "date": "2026-12-07",
+      "said": "Shown the six voice words the persona system wrote about him, he ticked five as true of how he writes: direct, architectural, philosophical, concise, modular. \"Declarative\" was not ticked and is not accepted. He raised \"engaging\" himself as a question (\"engaging ?\"), so it stays open, and he said the list \"can be more\"",
+      "effect": "Not a voice rule, and no label in voice.md changes. The five words may be used in the persona system's own drafts; \"declarative\" and any word he has not accepted are left out of them. In this skill the persona's voice words stay candidates (see persona.md)",
+      "where": "coordinator session, answered in a choice dialog"
     }
   ],
   "proposals": [
