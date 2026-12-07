@@ -6,6 +6,7 @@ import { isOpenRouterEnabled, streamJob, type ChatMessage } from '@/lib/ai/openr
 import { createOpenAI } from '@ai-sdk/openai';
 import { NextResponse } from 'next/server';
 import { aiErrorResponse } from '@/lib/ai/error-messages';
+import { chatLegacyFallbackEnabled } from '@/lib/ai/legacy-fallback';
 import { BudgetExceededError, checkBudget } from '@/lib/cost/guard';
 import { recordJobUsage } from '@/lib/cost/tracking';
 import { retrieve } from '@/lib/memory/rag';
@@ -128,7 +129,12 @@ export async function POST(req: Request) {
 
     // Per-job routing: OPENROUTER_API_KEY set -> `ask` chain (free models, fallback
     // on 429/5xx). Streamed token by token.
-    const otherProvider = gatewayOn || Boolean(groqKey) || Boolean(openaiKey);
+    // Fall back to an old provider only when OpenRouter is off, or CHAT_LEGACY_FALLBACK=1 opts in
+    // (the OpenAI key has no credits; falling back turned a clear limit message into a stream error).
+    const otherProvider = chatLegacyFallbackEnabled({
+      openRouterOn: openrouterOn,
+      hasLegacyProvider: gatewayOn || Boolean(groqKey) || Boolean(openaiKey),
+    });
     let routed: Response | null = null;
     if (openrouterOn) {
       try {
