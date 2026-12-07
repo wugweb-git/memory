@@ -72,10 +72,10 @@ describe('style hints from the learned persona', () => {
     assert.doesNotMatch(out, /0\.66|declarative/);
   });
 
-  it('merges both trait stores, rebuild wins, alignment feedback is never a hint', () => {
+  it('reads the one trait store (R12), alignment feedback is never a hint', () => {
     const traits = mergeHintTraits(
-      [{ trait: 'momentum', score: 0.6, confidence: 0.5 }, { trait: 'directness', score: 0.1, confidence: 0.9 }],
       [
+        { traitName: 'momentum', traitValue: 0.6, confidence: 0.5 },
         { traitName: 'directness', traitValue: 0.62, confidence: 0.52 },
         { traitName: 'abstraction_preference', traitValue: 0.7, confidence: 0.52 },
         { traitName: 'alignment_feedback', traitValue: 0.83, confidence: 0.55 },

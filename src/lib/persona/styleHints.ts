@@ -45,15 +45,13 @@ function describeStyle(value: unknown): string[] {
 const NON_STYLE_TRAITS = new Set(['alignment_feedback']);
 
 /**
- * Merge the two trait stores the way the brain resolver does: `trait_scores`
- * (brain feedback) first, then `behavioral_traits` (persona rebuild) wins by name.
+ * Hint traits from `behavioral_traits`, the one trait store (R12): persona rebuild
+ * traits and brain feedback traits alike. `alignment_feedback` is never a hint.
  */
 export function mergeHintTraits(
-  traitScores: Array<{ trait: string; score: number; confidence?: number | null }>,
   behavioral: Array<{ traitName: string; traitValue: number; confidence?: number | null }>,
 ): Array<{ trait: string; score: number; confidence?: number | null }> {
   const byName = new Map<string, { trait: string; score: number; confidence?: number | null }>();
-  for (const t of traitScores) byName.set(t.trait, t);
   for (const b of behavioral) byName.set(b.traitName, { trait: b.traitName, score: b.traitValue, confidence: b.confidence });
   return Array.from(byName.values()).filter((t) => !NON_STYLE_TRAITS.has(t.trait));
 }

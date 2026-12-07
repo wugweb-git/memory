@@ -17,11 +17,12 @@ export async function runConfidenceDecay() {
     WHERE "updatedAt" < ${ONE_WEEK_AGO} AND confidence > 0.1
   `
 
-  // 2. Decay trait scores (Medium decay 0.95)
+  // 2. Decay brain feedback traits (Medium decay 0.95). R12: they live in
+  //    behavioral_traits now; rebuild traits keep their own confidence rules.
   const traits = await postgres.$executeRaw`
-    UPDATE trait_scores 
-    SET confidence = confidence * 0.95 
-    WHERE "updatedAt" < ${TWO_WEEKS_AGO} AND confidence > 0.1
+    UPDATE behavioral_traits
+    SET confidence = confidence * 0.95
+    WHERE "sourceLayer" = 'brain_feedback' AND "updatedAt" < ${TWO_WEEKS_AGO} AND confidence > 0.1
   `
 
   // 3. Decay implicit preferences

@@ -27,10 +27,9 @@ async function loadPersonaStyleHints(userId: string, timeoutMs: number): Promise
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const work = (async () => {
-      // Read both trait stores: rebuild traits (behavioral_traits) used to never reach chat.
-      const [profile, traitScores, behavioral] = await Promise.all([
+      // One trait store (R12): behavioral_traits holds rebuild and brain feedback traits.
+      const [profile, behavioral] = await Promise.all([
         postgres.personaProfile.findUnique({ where: { userId } }),
-        postgres.traitScore.findMany({ where: { userId } }),
         postgres.behavioralTrait.findMany({ where: { userId }, orderBy: { confidence: 'desc' }, take: 24 }),
       ]);
       return buildStyleHints({
@@ -38,7 +37,6 @@ async function loadPersonaStyleHints(userId: string, timeoutMs: number): Promise
         communicationStyle: profile?.communicationStyle,
         writingStyle: profile?.writingStyle,
         traits: mergeHintTraits(
-          traitScores.map((t) => ({ trait: t.trait, score: t.score, confidence: t.confidence })),
           behavioral.map((b) => ({ traitName: b.traitName, traitValue: b.traitValue, confidence: b.confidence })),
         ),
       });

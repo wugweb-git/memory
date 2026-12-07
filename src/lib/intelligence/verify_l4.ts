@@ -11,7 +11,7 @@ async function verify() {
 
   // 1. Test Traits (Weighted)
   console.log("\n1. Testing Traits...");
-  await postgres.traitScore.deleteMany({ where: { userId } });
+  await postgres.behavioralTrait.deleteMany({ where: { userId } });
   
   await updateTrait({
     userId,
@@ -21,8 +21,8 @@ async function verify() {
     sourceId
   });
   
-  let trait = await postgres.traitScore.findUnique({ where: { userId_trait: { userId, trait: "analytical" } } });
-  console.log("Initial Trait:", trait?.score, "Conf:", trait?.confidence);
+  let trait = await postgres.behavioralTrait.findUnique({ where: { userId_traitName: { userId, traitName: "analytical" } } });
+  console.log("Initial Trait:", trait?.traitValue, "Conf:", trait?.confidence);
 
   await updateTrait({
     userId,
@@ -32,8 +32,8 @@ async function verify() {
     sourceId: "test_signal_002"
   });
 
-  trait = await postgres.traitScore.findUnique({ where: { userId_trait: { userId, trait: "analytical" } } });
-  console.log("After Low Conf Signal (Score should remain close to 0.8):", trait?.score, "Conf:", trait?.confidence);
+  trait = await postgres.behavioralTrait.findUnique({ where: { userId_traitName: { userId, traitName: "analytical" } } });
+  console.log("After Low Conf Signal (Score should remain close to 0.8):", trait?.traitValue, "Conf:", trait?.confidence);
 
   // 2. Test Preferences (Explicit Override)
   console.log("\n2. Testing Preferences...");
