@@ -9,6 +9,7 @@ import { AppToastContainer } from '@/app/component/AppToastContainer';
 import { EmptyState, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog, buildRollbackDescription, useConfirm } from '@/components/ui/confirm-dialog';
 import { describeReason, groupTimeline, rollbackIdOf, type LogRow } from '@/lib/persona/rebuild-log';
+import { refreshLabel, type RefreshStatus } from '@/lib/persona/refresh-status';
 
 type Trait = { id: string; traitName: string; traitValue: number; confidence: number; evidenceCount: number };
 type EvolutionLog = { id: string; changedField: string | null; oldValue: unknown; newValue: unknown; reason: string | null; confidenceDelta: number | null; createdAt: string };
@@ -105,6 +106,7 @@ export default function PersonaIntelligencePage() {
   const [traits, setTraits] = useState<Trait[]>([]);
   const [adaptive, setAdaptive] = useState<AdaptiveProfile | null>(null);
   const [timeline, setTimeline] = useState<EvolutionLog[]>([]);
+  const [lastRefresh, setLastRefresh] = useState<RefreshStatus | null>(null);
   const [feedbackType, setFeedbackType] = useState<'accepted' | 'rejected' | 'ignored'>('accepted');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -155,6 +157,7 @@ export default function PersonaIntelligencePage() {
       if (t.status === 'fulfilled') setTraits(Array.isArray(t.value) ? t.value : []);
       if (a.status === 'fulfilled') setAdaptive(a.value);
       if (d.status === 'fulfilled') setTimeline(Array.isArray(d.value?.timeline) ? d.value.timeline : []);
+      if (d.status === 'fulfilled') setLastRefresh(d.value?.lastRefresh ?? null);
       const failedCount = [p, t, a, d].filter((x) => x.status === 'rejected').length;
       if (failedCount > 0) {
         setLoadError(
@@ -436,6 +439,7 @@ export default function PersonaIntelligencePage() {
       {/* Evolution timeline */}
       <section className="glass-panel rounded-3xl border border-border-secondary p-5 space-y-3">
         <h2 className="text-base font-semibold text-text-primary">Evolution timeline</h2>
+        <p className="text-sm text-text-secondary" aria-live="polite">{refreshLabel(lastRefresh)}</p>
         {timeline.length === 0 ? (
           <EmptyState title="No changes yet" hint="When your persona changes, each change is listed here and can be rolled back." />
         ) : (

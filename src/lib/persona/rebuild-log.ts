@@ -125,7 +125,7 @@ export function describeReason(reason: string | null): string {
   if (!reason) return "No reason recorded";
   if (reason.startsWith(REBUILD_REASON_PREFIX) || reason === "persona_rebuild") return "Rebuild";
   if (reason.startsWith(ROLLBACK_REASON_PREFIX) || reason === "rollback") return "Rolled back";
-  if (reason.startsWith("scheduled_evolution:")) return "Daily refresh";
+  if (reason.startsWith("scheduled_evolution:") || reason === "daily_refresh") return "Daily refresh";
   if (reason === "weekly_decay") return "Weekly decay (no new writing)";
   if (reason.startsWith("brain_feedback:")) return `Brain feedback: ${reason.slice("brain_feedback:".length)}`;
   return reason;

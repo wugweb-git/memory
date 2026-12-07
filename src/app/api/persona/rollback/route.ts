@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from '@/lib/security/auth';
 import { rollbackPersonaField, rollbackRebuild } from "@/lib/persona/evolution";
-import { getEvolutionTimeline } from "@/lib/persona/evolution";
+import { getEvolutionTimeline, getLastRefresh } from "@/lib/persona/evolution";
 import { getRequestUserId } from "@/lib/identity/request";
 import { requireOwner } from "@/lib/security/auth";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -15,8 +15,8 @@ export async function GET(req: NextRequest) {
   const adminGate = requireAdmin(req);
   if (adminGate instanceof NextResponse) return adminGate;
   const userId = getRequestUserId(req);
-  const timeline = await getEvolutionTimeline(userId);
-  return NextResponse.json({ timeline });
+  const [timeline, lastRefresh] = await Promise.all([getEvolutionTimeline(userId), getLastRefresh(userId)]);
+  return NextResponse.json({ timeline, lastRefresh });
 }
 
 /**

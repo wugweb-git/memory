@@ -14,6 +14,7 @@ import { postgres } from "@/lib/db/postgres";
 import type { EvolutionResult } from "./types";
 import { decayStep, rollbackConfidence } from "./confidence";
 import { TRAIT_FIELD_PREFIX, planRebuildRollback, rebuildTag, rollbackTag, type LogRow } from "./rebuild-log";
+import { REFRESH_FIELD, type RefreshStatus } from "./refresh-status";
 
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
 
@@ -284,9 +285,19 @@ export async function rollbackRebuild(params: {
 }
 
 export async function getEvolutionTimeline(userId: string, limit = 20) {
+  // Daily refresh status rows are shown above the timeline, not in it.
   return postgres.personaEvolutionLog.findMany({
-    where: { userId },
+    where: { userId, changedField: { not: REFRESH_FIELD } },
     orderBy: { createdAt: "desc" },
     take: limit,
   });
+}
+
+/** Newest daily refresh result (R13), or null when no refresh has run yet. */
+export async function getLastRefresh(userId: string): Promise<RefreshStatus | null> {
+  const row = await postgres.personaEvolutionLog.findFirst({
+    where: { userId, changedField: REFRESH_FIELD },
+    orderBy: { createdAt: "desc" },
+  });
+  return row?.newValue ? (row.newValue as unknown as RefreshStatus) : null;
 }
