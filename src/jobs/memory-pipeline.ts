@@ -236,12 +236,21 @@ export async function runL2Processing(batchSize = 50, deadline = Infinity) {
 }
 
 /** L2.5 — semantic graph extraction for packets that finished L2. */
-export async function runL25Processing(batchSize = 20, deadline = Infinity) {
-  const config = await SettingsController.getSettings();
+/** Injectable for tests. Production calls pass nothing and get the real database, settings and engine. */
+export interface L25Deps {
+  db?: any;
+  settings?: { semantic_enabled: boolean };
+  processSemantic?: typeof SemanticEngine.processSemantic;
+}
+
+export async function runL25Processing(batchSize = 20, deadline = Infinity, deps: L25Deps = {}) {
+  const db: any = deps.db ?? prisma;
+  const processSemantic = deps.processSemantic ?? SemanticEngine.processSemantic.bind(SemanticEngine);
+  const config = deps.settings ?? await SettingsController.getSettings();
   if (!config.semantic_enabled) return { skipped: 'semantic_disabled', completed: 0, failed: 0 };
 
   const now = new Date();
-  const targets = await prisma.memoryPacket.findMany({
+  const targets = await db.memoryPacket.findMany({
     where: {
       processing_status: 'complete',
       semantic_status: { in: ['pending', 'failed'] },
@@ -261,13 +270,13 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
     // One semantic pass can use a full LLM chain budget, so only start one with enough time left.
     if (deadline - Date.now() < SEMANTIC_MIN_REMAINING_MS) break;
     try {
-      await prisma.memoryPacket.update({ where: { id: packet.id }, data: { semantic_status: 'processing', locked_at: new Date() } });
-      const result = await withDeadline(SemanticEngine.processSemantic(packet.id, { testRunId: 'PROD' }), deadline, `l25 ${packet.id}`);
+      await db.memoryPacket.update({ where: { id: packet.id }, data: { semantic_status: 'processing', locked_at: new Date() } });
+      const result = await withDeadline(processSemantic(packet.id, { testRunId: 'PROD' }), deadline, `l25 ${packet.id}`);
       if (result.success === false) {
         // An unsuccessful pass is not a completed one. The row stays pending and waits its back-off.
         failed += 1;
         const attempts = packet.semantic_attempt_count + 1;
-        await prisma.memoryPacket.update({
+        await db.memoryPacket.update({
           where: { id: packet.id },
           data: {
             semantic_status: 'pending',
@@ -281,14 +290,14 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
       }
       if (result.skipped) {
         // An empty packet has nothing to extract. It is recorded as skipped and never retried.
-        await prisma.memoryPacket.update({
+        await db.memoryPacket.update({
           where: { id: packet.id },
           data: { semantic_status: 'skipped', semantic_attempt_count: 0, semantic_next_retry_at: null, retry_classification: result.reason ?? null },
         });
         completed += 1;
         continue;
       }
-      await prisma.memoryPacket.update({
+      await db.memoryPacket.update({
         where: { id: packet.id },
         data: {
           semantic_status: result.fallback ? 'partial' : 'complete',
@@ -301,7 +310,7 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
       completed += 1;
     } catch (err: any) {
       failed += 1;
-      await prisma.memoryPacket.update({
+      await db.memoryPacket.update({
         where: { id: packet.id },
         data: stageFailureData('semantic', packet.semantic_attempt_count, classifyPipelineError(err), new Date()) as any,
       });
@@ -311,7 +320,7 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
   // R10 upgrade: fallback packets are re-read by the model while ingest budget is left. A budget skip
   // or rate limit (`llm_unavailable`) stops the pass; the packet keeps its fallback and waits.
   let upgraded = 0;
-  const partials = await prisma.memoryPacket.findMany({
+  const partials = await db.memoryPacket.findMany({
     where: { processing_status: 'complete', semantic_status: 'partial', status: 'active' },
     orderBy: [{ priority: 'desc' }, { ingestion_time: 'desc' }],
     take: SEMANTIC_UPGRADES_PER_RUN,
@@ -321,7 +330,7 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
     let result: Awaited<ReturnType<typeof SemanticEngine.processSemantic>> | null = null;
     try {
       result = await withDeadline(
-        SemanticEngine.processSemantic(packet.id, { testRunId: 'PROD', allowFallback: false }),
+        processSemantic(packet.id, { testRunId: 'PROD', allowFallback: false }),
         deadline,
         `l25-upgrade ${packet.id}`,
       );
@@ -329,7 +338,7 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
       break;
     }
     if (result.success && result.upgraded) {
-      await prisma.memoryPacket.update({
+      await db.memoryPacket.update({
         where: { id: packet.id },
         data: { semantic_status: 'complete', retry_classification: null },
       });
@@ -337,7 +346,7 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
       continue;
     }
     if (result.reason === 'llm_unavailable') {
-      await prisma.memoryPacket.update({ where: { id: packet.id }, data: { retry_classification: 'llm_unavailable' } });
+      await db.memoryPacket.update({ where: { id: packet.id }, data: { retry_classification: 'llm_unavailable' } });
       break;
     }
   }
