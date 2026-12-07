@@ -20,10 +20,18 @@ export interface CredentialField {
   validate?: (value: string) => string | null;
 }
 
+/** Where the owner gets the key: shown on the page so nobody has to hunt for it. */
+export interface KeySource {
+  label: string;
+  href: string;
+}
+
 export interface PublishAccount {
   platform: string;
   label: string;
   note: string;
+  /** Where the key lives. */
+  keyAt: KeySource;
   fields: CredentialField[];
 }
 
@@ -32,6 +40,7 @@ export const PUBLISH_ACCOUNTS: PublishAccount[] = [
     platform: 'linkedin',
     label: 'LinkedIn',
     note: 'Posts as you. Needs an app with the w_member_social scope; tokens expire after about 60 days.',
+    keyAt: { label: 'LinkedIn developer apps', href: 'https://www.linkedin.com/developers/apps' },
     fields: [
       { key: 'LINKEDIN_ACCESS_TOKEN', label: 'Access token', secret: true, required: true, help: 'From your LinkedIn app OAuth flow.' },
       { key: 'LINKEDIN_AUTHOR_URN', label: 'Author URN', secret: false, required: false, help: 'Optional, like urn:li:person:abc123. Looked up from the token when empty.' },
@@ -41,12 +50,14 @@ export const PUBLISH_ACCOUNTS: PublishAccount[] = [
     platform: 'x',
     label: 'X',
     note: 'Long posts become a reply thread. Needs a user-context token with tweet.write.',
+    keyAt: { label: 'X developer portal', href: 'https://developer.x.com/en/portal/dashboard' },
     fields: [{ key: 'X_ACCESS_TOKEN', label: 'Access token', secret: true, required: true, help: 'OAuth 2.0 user access token.' }],
   },
   {
     platform: 'facebook',
     label: 'Facebook Page',
     note: 'Posts to a Page you manage.',
+    keyAt: { label: 'Meta for Developers', href: 'https://developers.facebook.com/apps' },
     fields: [
       { key: 'FACEBOOK_PAGE_TOKEN', label: 'Page access token', secret: true, required: true, help: 'A long-lived Page token.' },
       { key: 'FACEBOOK_PAGE_ID', label: 'Page ID', secret: false, required: true, help: 'The numeric Page id.' },
@@ -56,12 +67,14 @@ export const PUBLISH_ACCOUNTS: PublishAccount[] = [
     platform: 'instagram',
     label: 'Instagram',
     note: 'Uses the Facebook Page token above. Every post needs an image.',
+    keyAt: { label: 'Meta for Developers', href: 'https://developers.facebook.com/apps' },
     fields: [{ key: 'INSTAGRAM_USER_ID', label: 'Instagram business account ID', secret: false, required: true, help: 'The numeric id linked to your Page.' }],
   },
   {
     platform: 'medium',
     label: 'Medium',
     note: 'Medium no longer issues new tokens; this only works with an existing one. Posts are drafts.',
+    keyAt: { label: 'Medium settings', href: 'https://medium.com/me/settings' },
     fields: [{ key: 'MEDIUM_INTEGRATION_TOKEN', label: 'Integration token', secret: true, required: true, help: 'Your existing Medium integration token.' }],
   },
 ];
@@ -69,12 +82,19 @@ export const PUBLISH_ACCOUNTS: PublishAccount[] = [
 const GOOGLE_ID_RE = /^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/;
 const HEX32_RE = /^[a-f0-9]{32}$/i;
 
+/** Credentials for read-only connectors (not publishers). Stored the same way, listed separately. */
+export const CONNECTOR_CREDENTIALS: CredentialField[] = [
+  { key: 'ICLOUD_APPLE_ID', label: 'Apple ID', secret: false, required: true, help: 'The email address of your Apple ID.' },
+  { key: 'ICLOUD_APP_PASSWORD', label: 'App-specific password', secret: true, required: true, help: 'Created at account.apple.com under Sign-In and Security. Not your Apple ID password.' },
+];
+
 /** Integration credentials (read connectors). Same store and resolution order as publishing. */
 export const INTEGRATION_ACCOUNTS: PublishAccount[] = [
   {
     platform: 'notion',
     label: 'Notion',
-    note: 'Reads pages shared with your internal integration. Create it at notion.so/my-integrations and share your pages with it.',
+    note: 'Reads pages shared with your internal integration. Create it and share your pages with it.',
+    keyAt: { label: 'Notion integrations', href: 'https://www.notion.so/my-integrations' },
     fields: [
       {
         key: 'NOTION_TOKEN',
@@ -90,6 +110,7 @@ export const INTEGRATION_ACCOUNTS: PublishAccount[] = [
     platform: 'google',
     label: 'Google (Drive, Calendar, Gmail, Tasks)',
     note: 'One OAuth client covers every Google source, Gmail included. After saving, use Connect on the Integrations page to grant access.',
+    keyAt: { label: 'Google Cloud credentials', href: 'https://console.cloud.google.com/apis/credentials' },
     fields: [
       {
         key: 'GOOGLE_CLIENT_ID',
@@ -113,6 +134,7 @@ export const INTEGRATION_ACCOUNTS: PublishAccount[] = [
     platform: 'spotify',
     label: 'Spotify',
     note: 'Reads recently played tracks. Needs a refresh token with the user-read-recently-played scope.',
+    keyAt: { label: 'Spotify developer dashboard', href: 'https://developer.spotify.com/dashboard' },
     fields: [
       {
         key: 'SPOTIFY_CLIENT_ID',
@@ -140,12 +162,13 @@ export const INTEGRATION_ACCOUNTS: PublishAccount[] = [
       },
     ],
   },
-];
-
-/** Credentials for read-only connectors (not publishers). Stored the same way, listed separately. */
-export const CONNECTOR_CREDENTIALS: CredentialField[] = [
-  { key: 'ICLOUD_APPLE_ID', label: 'Apple ID', secret: false, required: true, help: 'The email address of your Apple ID.' },
-  { key: 'ICLOUD_APP_PASSWORD', label: 'App-specific password', secret: true, required: true, help: 'Created at account.apple.com under Sign-In and Security. Not your Apple ID password.' },
+  {
+    platform: 'icloud',
+    label: 'iCloud Calendar',
+    note: 'Reads calendar events over CalDAV. Use an app-specific password, not your Apple ID password.',
+    keyAt: { label: 'Apple account security', href: 'https://account.apple.com' },
+    fields: CONNECTOR_CREDENTIALS,
+  },
 ];
 
 const ALL_FIELDS = new Map<string, CredentialField>([

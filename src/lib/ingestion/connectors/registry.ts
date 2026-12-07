@@ -1,18 +1,18 @@
 /**
- * Connector registry — the single list of every real source.
+ * Connector registry: the single list of every real source.
  *
  * Three tiers:
  *  1. Free auto-sync (rss/api, no OAuth): GitHub, YouTube, blog RSS, Notion.
- *  2. Manual capture surfaces already working (upload / voice / link / rss url) —
+ *  2. Manual capture surfaces already working (upload, voice, link),
  *     shown for completeness; the scheduler never runs them.
- *  3. OAuth/API-gated (Google, LinkedIn, X, Behance, Dribbble) — honest
+ *  3. OAuth/API-gated (Google, LinkedIn, X, iCloud), honest
  *     "needs credentials" state, NO fake sync.
  */
 
 import { IDENTITY_CONFIG } from '@/config/identity';
 import { syncFeed } from './feed';
 import { notionConnector } from './notion';
-import { googleDriveConnector, googleCalendarConnector } from './google';
+import { googleDriveConnector } from './google';
 import { googleCalendarEventsConnector, googleTasksConnector, gmailConnector } from '@/lib/connectors/google-extra';
 import { spotifyConnector } from '@/lib/connectors/spotify';
 import { linkedinConnector, twitterConnector } from '@/lib/connectors/exports';
@@ -62,7 +62,7 @@ function feedConnector(cfg: {
   };
 }
 
-/** A source that only captures via a UI surface — never auto-synced. */
+/** A source that only captures via a UI surface, never auto-synced. */
 function manualConnector(cfg: {
   id: string;
   label: string;
@@ -80,28 +80,6 @@ function manualConnector(cfg: {
     configured: () => true,
     async sync(): Promise<SyncResult> {
       return { ingested: 0, skipped: 0, error: 'MANUAL: capture from the Buffer surface' };
-    },
-  };
-}
-
-/** OAuth/API-gated source with no free feed — honest disconnected state. */
-function oauthPlaceholder(cfg: {
-  id: string;
-  label: string;
-  category: Connector['category'];
-  setupHint: string;
-}): Connector {
-  return {
-    id: cfg.id,
-    label: cfg.label,
-    category: cfg.category,
-    kind: 'oauth',
-    requires: 'oauth',
-    cadenceMins: 1440,
-    setupHint: cfg.setupHint,
-    configured: () => false,
-    async sync(): Promise<SyncResult> {
-      return { ingested: 0, skipped: 0, error: 'NOT_CONFIGURED: connect credentials first' };
     },
   };
 }
@@ -144,14 +122,12 @@ export const CONNECTORS: Connector[] = [
   notionConnector,
 
   // ── Tier 2: manual capture surfaces (already working) ───────────────────
-  manualConnector({ id: 'upload', label: 'File upload', category: 'files', setupHint: 'Upload PDF / text / HTML / Markdown from Buffer → Files.' }),
+  manualConnector({ id: 'upload', label: 'File upload', category: 'files', setupHint: 'Upload PDF, text, HTML or Markdown from the Buffer page.' }),
   voiceConnector,
-  manualConnector({ id: 'link', label: 'Article URL', category: 'writing', setupHint: 'Paste a link in Buffer → Link to fetch + extract an article.' }),
-  manualConnector({ id: 'rss-url', label: 'RSS (ad-hoc)', category: 'writing', setupHint: 'Paste a feed URL in Buffer → Link for a one-off pull.' }),
+  manualConnector({ id: 'link', label: 'Article URL', category: 'writing', setupHint: 'Paste a link on the Buffer page to fetch and extract an article.' }),
 
-  // ── Tier 3: OAuth-gated — real flow (Google) or honest placeholder ──────
+  // ── Tier 3: OAuth-gated, real flow (Google, Spotify, LinkedIn, X, iCloud) ──
   googleDriveConnector,
-  googleCalendarConnector,
   googleCalendarEventsConnector,
   googleTasksConnector,
   gmailConnector,
@@ -160,8 +136,6 @@ export const CONNECTORS: Connector[] = [
   twitterConnector,
   appleHealthConnector,
   icloudCalendarConnector,
-  oauthPlaceholder({ id: 'behance', label: 'Behance', category: 'design', setupHint: 'No public API/RSS — needs an app registration.' }),
-  oauthPlaceholder({ id: 'dribbble', label: 'Dribbble', category: 'design', setupHint: 'Needs Dribbble OAuth (client id/secret).' }),
 ];
 
 /** Feeds the owner added in the app, each a connector of its own. */
