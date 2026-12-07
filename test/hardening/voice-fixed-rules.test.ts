@@ -71,7 +71,8 @@ describe('persona prompt block', () => {
     assert.match(out, /^DIGITAL TWIN PROFILE\nDisplay name: Owner\./);
     assert.match(out, /Lead with the action\. Use imperative verbs\./);
     assert.doesNotMatch(out, /0\.7|\{/);
-    assert.ok(out.indexOf(FIXED_VOICE_RULES_HEADING) > out.indexOf('Formatting:'));
+    assert.ok(out.indexOf(FIXED_VOICE_RULES_HEADING) > out.indexOf('DIGITAL TWIN PROFILE'));
+    assert.doesNotMatch(out, /Formatting:|Guardrails:/, 'IP8: candidate lines are fallback only');
     for (const r of FIXED_VOICE_RULES) assert.ok(out.includes(r.text), r.id);
   });
 

@@ -43,6 +43,9 @@ const clip = (v: unknown, max: number): string | null => {
 };
 const endSentence = (s: string) => s.replace(/[.\s]+$/, "");
 
+// IP8: the three voice lines below are candidates, not owner rulings (registry APP-01 to APP-03,
+// src/lib/persona/voice/ruleRegistry.ts). They are the empty-persona fallback only: a persona present
+// emits its own instructions and the fixed voice rules block, never these lines.
 const BASE_BLOCK = `BASE PERSONALITY:
 Tone: Professional, punchy, high-signal, zero fluff.
 Format: Short sentences. Max 2 sentences per paragraph. Structured with clean dividers.
@@ -136,7 +139,7 @@ export function buildPersonaBlock(input: PersonaBlockInput): string {
   if (traitLine) bullets.push(`- ${traitLine}`);
   if (bullets.length) lines.push("Writing rules:", ...bullets);
 
-  lines.push("Guardrails: Do not use generic motivational quotes, passive voice or corporate buzzwords.");
-  lines.push("Formatting: Short sentences. Max 2 sentences per paragraph. Structured with clean dividers.");
+  // IP8: with a persona present, only the persona's own instructions are emitted. The guardrail and
+  // format lines (APP-02, APP-03) are candidates and live in BASE_BLOCK as the empty-persona fallback.
   return lines.join("\n");
 }
