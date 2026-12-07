@@ -229,7 +229,7 @@ export async function POST(req: NextRequest) {
 }
 
 /** Deletes everything one audit run wrote, and only that scope. PROD rows can never match. */
-export async function clearAuditScope(auditId: string): Promise<void> {
+async function clearAuditScope(auditId: string): Promise<void> {
   if (!auditId.startsWith('TEST_AUDIT_')) return;
   try {
     const packets = await prisma.memoryPacket.findMany({ where: { test_run_id: auditId }, select: { id: true } });
