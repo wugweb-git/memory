@@ -86,7 +86,8 @@ describe('guarded job calls', () => {
   it('counts requests per job and stops at the limit, then rolls over with the UTC day', async () => {
     const { store, rows } = fakeStore();
     const calls: JobName[] = [];
-    const env = { ...ENV, DAILY_BUDGET_ASK: '2' } as NodeJS.ProcessEnv;
+    // One-model chain: each call reserves exactly one attempt (R6 reserves the whole chain up front).
+    const env = { ...ENV, DAILY_BUDGET_ASK: '2', ASK_MODELS: 'nvidia/one:free' } as NodeJS.ProcessEnv;
     const day1 = new Date('2026-11-19T23:59:00Z');
     const run = (now: Date) => runJobGuarded('ask', msgs, { env, store, now, run: okRun(calls) });
     assert.equal((await run(day1)).ok, true);
