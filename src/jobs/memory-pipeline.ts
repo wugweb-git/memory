@@ -225,7 +225,7 @@ export async function runL2Processing(batchSize = 50, deadline = Infinity) {
     if (deadline - Date.now() < L2_MIN_REMAINING_MS) break;
     try {
       await prisma.memoryPacket.update({ where: { id: packet.id }, data: { processing_status: 'processing', locked_at: new Date() } });
-      const result = await withDeadline(ProcessingEngine.processPacket(packet.id), deadline, `l2 ${packet.id}`);
+      const result = await withDeadline(ProcessingEngine.processPacket(packet.id, { deadline }), deadline, `l2 ${packet.id}`);
       if (result.success) {
         await prisma.memoryPacket.update({
           where: { id: packet.id },

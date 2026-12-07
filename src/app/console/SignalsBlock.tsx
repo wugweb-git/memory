@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Card } from '@/components/ui/primitives';
+import { Card, Skeleton } from '@/components/ui/primitives';
 
 /* Owner view of layer 2 (signals and patterns). Reads three existing endpoints; no new API. */
 
@@ -109,7 +109,7 @@ export function SignalsBlock() {
       <h2 id={headingId} className="mb-3 px-1 text-base font-semibold text-text-primary">Signals and patterns</h2>
       <Card className="space-y-5 p-4">
         {loaded === null ? (
-          <p role="status" className="text-sm text-text-tertiary">Loading signals and patterns.</p>
+          <div role="status" aria-label="Loading signals and patterns" className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
         ) : (
           <>
             <div>
@@ -119,16 +119,16 @@ export function SignalsBlock() {
               ) : (
                 <dl className="grid grid-cols-3 gap-4">
                   <div>
-                    <dt className="text-xs text-text-tertiary">Waiting</dt>
-                    <dd className="font-mono text-lg text-text-primary">{pending}</dd>
+                    <dt className="text-sm text-text-secondary">Waiting</dt>
+                    <dd className="text-xl font-semibold tabular-nums text-text-primary">{pending}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-text-tertiary">In progress or stuck</dt>
-                    <dd className="font-mono text-lg text-text-primary">{inFlight}</dd>
+                    <dt className="text-sm text-text-secondary">In progress or stuck</dt>
+                    <dd className="text-xl font-semibold tabular-nums text-text-primary">{inFlight}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-text-tertiary">Failed</dt>
-                    <dd className={`font-mono text-lg ${failed > 0 ? 'text-warning' : 'text-text-primary'}`}>{failed}</dd>
+                    <dt className="text-sm text-text-secondary">Failed</dt>
+                    <dd className={`text-xl font-semibold tabular-nums ${failed > 0 ? 'text-danger' : 'text-text-primary'}`}>{failed}</dd>
                   </div>
                 </dl>
               )}
@@ -141,7 +141,7 @@ export function SignalsBlock() {
               ) : shares.length === 0 ? (
                 <p className="text-sm text-text-tertiary">No signals from the last 7 days yet.</p>
               ) : (
-                <ul className="space-y-1">
+                <ul aria-label="Primary signal types this week" className="space-y-1">
                   {shares.map((s) => (
                     <li key={s.type} className="flex items-center justify-between text-sm">
                       <span className="text-text-primary">{s.type.replace(/_/g, ' ')}</span>
@@ -160,7 +160,7 @@ export function SignalsBlock() {
               ) : insights.length === 0 ? (
                 <p className="text-sm text-text-tertiary">No pattern yet. One needs at least 10 packets in the window.</p>
               ) : (
-                <ul className="list-disc space-y-1 pl-5 text-sm text-text-primary">
+                <ul aria-label="Pattern sentences, last 7 days" className="list-disc space-y-1 pl-5 text-sm text-text-primary">
                   {insights.map((p) => (
                     <li key={p.type}>{p.metadata?.insight}</li>
                   ))}

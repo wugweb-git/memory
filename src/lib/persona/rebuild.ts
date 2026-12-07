@@ -59,7 +59,7 @@ async function gatherEvidence(userId: string, username: string) {
       take: 10,
       select: { mode: true, confidence: true },
     }),
-    postgres.signal.groupBy({ by: ['type'], _count: true, orderBy: { _count: { type: 'desc' } }, take: 5 }).catch(() => []),
+    postgres.signal.groupBy({ by: ['type'], where: { test_run_id: 'PROD' }, _count: true, orderBy: { _count: { type: 'desc' } }, take: 5 }).catch(() => []),
     postgres.feedbackLog.groupBy({ by: ['feedbackType'], _count: true }).catch(() => [] as any[]),
   ]);
   return { profileText, outputs, decisions, signalGroups, feedback };
