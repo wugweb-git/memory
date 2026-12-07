@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/security/auth';
 import { readJsonObject, badRequest } from '@/lib/validation/http';
 import { postgres as prisma } from '@/lib/db/postgres';
+import { replayResetData, type ReplayStage } from '@/lib/memory/stage-retry';
 
 export const dynamic = 'force-dynamic';
+
+const STAGES: readonly ReplayStage[] = ['all', 'embedding', 'processing', 'semantic'];
 
 export async function POST(req: NextRequest) {
   const adminGate = requireAdmin(req);
@@ -11,30 +14,24 @@ export async function POST(req: NextRequest) {
   try {
     const body = await readJsonObject(req);
     if (!body) return badRequest('JSON object body required');
-    const { packet_id } = body as { packet_id?: string };
+    const { packet_id, stage = 'all' } = body as { packet_id?: string; stage?: string };
 
     if (!packet_id) {
       return NextResponse.json({ error: 'packet_id is required' }, { status: 400 });
     }
+    if (!STAGES.includes(stage as ReplayStage)) {
+      return NextResponse.json({ error: `stage must be one of ${STAGES.join(', ')}` }, { status: 400 });
+    }
 
-    // Replay = re-run the full pipeline on this packet. The workers only pick up
-    // rows with status 'active' and the *_status fields at 'pending', so reset them
-    // all (and re-enable embedding + clear any stuck lock) — otherwise 'replay'
-    // silently does nothing and the packet never re-processes.
+    // Replay re-runs the packet through the stage(s) it names. Each stage gets its own
+    // retry counter and next-retry time reset, so the workers pick the row up at once.
+    // 'all' (the default) resets every stage and re-activates the packet, as before.
     await prisma.memoryPacket.update({
       where: { id: packet_id },
-      data: {
-        status: 'active',
-        embedding_status: 'pending',
-        processing_status: 'pending',
-        semantic_status: 'pending',
-        is_embeddable: true,
-        processing_lock: false,
-        ingestion_time: new Date(),
-      }
+      data: replayResetData(stage as ReplayStage, new Date()) as any,
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, stage });
   } catch (error: any) {
     console.error('Replay API Error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
