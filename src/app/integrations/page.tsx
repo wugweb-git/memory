@@ -413,7 +413,7 @@ export default function IntegrationsPage() {
                               <p className="text-base font-semibold text-text-primary">Manual capture</p>
                               <p className="text-sm text-text-tertiary">Upload files, type or speak a note, or save an article link.</p>
                             </div>
-                            <Link href="/buffer" aria-label="Open the Buffer to capture by hand" className={`${ACTION_QUIET} shrink-0`}>Open Buffer</Link>
+                            <Link href="/buffer" className={`${ACTION_QUIET} shrink-0`}>Open Buffer</Link>
                           </li>
                         </ListGroup>
                       </Card>
