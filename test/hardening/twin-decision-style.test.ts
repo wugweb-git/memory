@@ -43,6 +43,9 @@ describe('DR1 guard · never exported by the voice skill export', () => {
       outputLog: { findMany: async () => [] },
       outputFingerprint: { findMany: async () => [] },
       feedbackMemory: { groupBy: async () => [], findFirst: async () => null },
+      // Voice ledger tables the export reads since the ledger merge (counts only, never content).
+      voiceSample: { findMany: async () => [] },
+      voiceBlindTest: { findMany: async () => [] },
       // A stand-in that would be read if the export ever touched it.
       labelledDecision: new Proxy({}, { get() { reads += 1; return async () => decisionRows; } }),
     } as unknown as SkillExportDb;
