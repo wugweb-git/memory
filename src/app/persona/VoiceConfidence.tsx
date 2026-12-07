@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { timeoutSignal } from '@/lib/ui/fetch-timeout';
 import { VOICE_MODES } from '@/lib/persona/voice/modes';
+import { VoiceSampleIntake } from './VoiceSampleIntake';
 import { MIN_BLIND_TEST_ITEMS, MIN_EXAMPLES_FOR_MEDIUM, type StoredBlindTest, type VoiceConfidenceLevel } from '@/lib/persona/voice/confidenceStandard';
 
 type ModeRow = {
@@ -66,7 +67,7 @@ export function VoiceConfidence({ userId }: { userId: string }) {
   const [modes, setModes] = useState<ModeRow[] | null>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!userId) return;
     const t = timeoutSignal(30_000);
     fetch('/api/persona/voice-ledger', { signal: t.signal })
@@ -74,10 +75,17 @@ export function VoiceConfidence({ userId }: { userId: string }) {
         if (!r.ok) throw new Error(String(r.status));
         return r.json();
       })
-      .then((data: { modes?: ModeRow[] }) => setModes(Array.isArray(data.modes) ? data.modes : []))
+      .then((data: { modes?: ModeRow[] }) => {
+        setModes(Array.isArray(data.modes) ? data.modes : []);
+        setFailed(false);
+      })
       .catch(() => setFailed(true))
       .finally(t.clear);
   }, [userId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const labelFor = (key: string) => VOICE_MODES.find((m) => m.key === key)?.name ?? key;
 
@@ -108,6 +116,7 @@ export function VoiceConfidence({ userId }: { userId: string }) {
           ))}
         </ul>
       )}
+      {!failed && modes !== null && <VoiceSampleIntake onSaved={load} />}
     </section>
   );
 }
