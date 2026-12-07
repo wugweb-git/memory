@@ -116,6 +116,8 @@ export const API_ENDPOINTS = {
     skillExport: { path: '/api/persona/skill-export', methods: ['GET'] as const },
     style: { path: '/api/persona/style', methods: ['GET'] as const },
     traits: { path: '/api/persona/traits', methods: ['GET'] as const },
+    voiceBlindTests: { path: '/api/persona/voice-blind-tests', methods: ['POST'] as const },
+    voiceLedger: { path: '/api/persona/voice-ledger', methods: ['GET', 'POST', 'PATCH'] as const },
   },
   processing: {
     entities: { path: '/api/processing/entities', methods: ['GET'] as const },

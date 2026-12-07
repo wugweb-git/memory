@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  MIN_BLIND_TEST_ITEMS,
   MIN_EXAMPLES_FOR_MEDIUM,
+  isBlindTestPass,
   modeConfidenceLevel,
   traitConfidenceLevel,
 } from '../../src/lib/persona/voice/confidenceStandard.ts';
@@ -15,13 +17,27 @@ describe('shared voice confidence standard', () => {
 
   it('is medium at three or more without a blind test', () => {
     for (const n of [3, 4, 50, 5000]) assert.equal(modeConfidenceLevel(n), 'medium');
-    assert.equal(modeConfidenceLevel(3, { blindTestPassed: false }), 'medium');
+    assert.equal(modeConfidenceLevel(3, { lastBlindTest: null }), 'medium');
   });
 
-  it('is high only after a blind test, and never below three examples', () => {
-    assert.equal(modeConfidenceLevel(3, { blindTestPassed: true }), 'high');
-    assert.equal(modeConfidenceLevel(2, { blindTestPassed: true }), 'low');
-    assert.equal(modeConfidenceLevel(0, { blindTestPassed: true }), 'low');
+  const pass = { testedAt: '2026-12-01T00:00:00.000Z', items: 10, result: 'not_detected' as const };
+
+  it('is high only after a stored blind test pass, and never below three examples', () => {
+    assert.equal(modeConfidenceLevel(3, { lastBlindTest: pass }), 'high');
+    assert.equal(modeConfidenceLevel(2, { lastBlindTest: pass }), 'low');
+    assert.equal(modeConfidenceLevel(0, { lastBlindTest: pass }), 'low');
+  });
+
+  it('never reads a detected result, too few items or a bad date as a pass', () => {
+    assert.equal(MIN_BLIND_TEST_ITEMS, 10);
+    assert.equal(modeConfidenceLevel(5, { lastBlindTest: { ...pass, result: 'detected' } }), 'medium');
+    assert.equal(modeConfidenceLevel(5, { lastBlindTest: { ...pass, items: 9 } }), 'medium');
+    assert.equal(modeConfidenceLevel(5, { lastBlindTest: { ...pass, items: 10.5 } }), 'medium');
+    assert.equal(modeConfidenceLevel(5, { lastBlindTest: { ...pass, testedAt: 'not a date' } }), 'medium');
+    assert.equal(isBlindTestPass(pass), true);
+    assert.equal(isBlindTestPass(null), false);
+    // A bare claim is not a stored test.
+    assert.equal(modeConfidenceLevel(5, { blindTestPassed: true } as never), 'medium');
   });
 
   it('treats bad counts as zero', () => {

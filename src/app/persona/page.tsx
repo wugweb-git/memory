@@ -14,6 +14,7 @@ import { refreshLabel, type RefreshStatus } from '@/lib/persona/refresh-status';
 import { formatStyleEntry, isDuplicateSummary, traitConfidenceText } from './style-display';
 import { DENSITY_OPTIONS, START_PAGES, resolveDensity, resolveStartPage } from '@/lib/persona/adaptive-defaults';
 import { applyDensity } from '@/lib/persona/density-client';
+import { VoiceConfidence } from './VoiceConfidence';
 
 type Trait = { id: string; traitName: string; traitValue: number; confidence: number; evidenceCount: number };
 type EvolutionLog = { id: string; changedField: string | null; oldValue: unknown; newValue: unknown; reason: string | null; confidenceDelta: number | null; createdAt: string };
@@ -476,6 +477,8 @@ export default function PersonaIntelligencePage() {
 
       {/* Digital twin: 30-day forecast and decision style (10-DR1, 10-DR2) */}
       <TwinSections />
+      {/* Confidence by kind of piece (C3) */}
+      {userId && <VoiceConfidence userId={userId} />}
 
       {/* Evolution timeline */}
       <section className="glass-panel rounded-3xl border border-border-secondary p-5 space-y-3">
