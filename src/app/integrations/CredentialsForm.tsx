@@ -99,7 +99,7 @@ export function CredentialsForm({ endpoint, title, subtitle, readyLabel, loading
         ) : null}
         {!data && !error ? <M3State state="loading" message={loadingLabel} /> : null}
         {data && !encryptionReady ? (
-          <M3State state="error" message="Tokens are locked until MEMORY_ENCRYPTION_KEY is set in Vercel (64 hex characters). IDs can still be saved." />
+          <M3State state="error" message="Tokens are locked: the server has no encryption key, so they cannot be stored safely. IDs can still be saved." />
         ) : null}
         {data?.accounts.map((a) => (
           <Section

@@ -1,6 +1,7 @@
 /**
  * Publishing credentials entered in the app. Secrets are AES-256-GCM encrypted
- * (MEMORY_ENCRYPTION_KEY) in Neon `scheduler_state`; ids are stored as plain text.
+ * (key derived from AUTH_SECRET, or MEMORY_ENCRYPTION_KEY when set) in Neon `scheduler_state`;
+ * ids are stored as plain text.
  * A value saved here wins over the Vercel env var of the same name, so the owner
  * can add or rotate a token without a redeploy. Values are never returned to the
  * browser: the status view only says whether a field is set and where it came from.
@@ -297,7 +298,7 @@ export async function setCredential(key: string, value: string): Promise<{ ok: t
   let stored: Stored;
   if (field.secret) {
     if (!isEncryptionConfigured()) {
-      return { ok: false, error: 'Set MEMORY_ENCRYPTION_KEY (64 hex characters) in Vercel first, so tokens can be stored encrypted.' };
+      return { ok: false, error: 'The server has no encryption key, so tokens cannot be stored safely. IDs can still be saved.' };
     }
     stored = { enc: encrypt(v) };
   } else {
