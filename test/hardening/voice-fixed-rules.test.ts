@@ -114,7 +114,7 @@ describe('word lists', () => {
     assert.equal(BRITISH_SPELLING_PAIRS.color, 'colour');
     assert.equal(BRITISH_SPELLING_PAIRS.organization, 'organisation');
     assert.equal(Object.keys(BRITISH_SPELLING_PAIRS).length, 37);
-    assert.equal(FILLER_WORD_CANDIDATES.length, 13);
+    assert.equal(FILLER_WORD_CANDIDATES.length, 18);
     assert.ok(FILLER_WORD_CANDIDATES.includes('seamless'));
     assert.ok(PROPER_NOUNS.includes('Wugweb') && PROPER_NOUNS.includes('LinkedIn'));
   });

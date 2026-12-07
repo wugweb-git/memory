@@ -4,7 +4,8 @@
  * "L4 consumes derived evidence from signals/decisions/feedback and updates
  * profile gradually." This orchestrates the existing engines end-to-end:
  *
- *   evidence (profile text + outputs + decisions + signals + feedback)
+ *   evidence (human text: pasted + public profile; counts: outputs, decisions,
+ *             signals, feedback. Generated draft text is never learned from.)
  *     → extractor (tone / structure / markers)
  *     → behavioral traits (confidence-weighted momentum)
  *     → LLM synthesis (voice summary — best-effort, heuristics stand alone)
@@ -20,6 +21,7 @@ import { evolvePersonaField } from './evolution';
 import { updateBehavioralTrait } from './behavior';
 import { isVerifiedHuman } from './fingerprint';
 import { collectProfileRebuildText } from './rebuild-source';
+import { buildRebuildText } from './rebuild-text';
 import { runLLM } from '@/lib/cognitive/llm';
 import { IDENTITY_CONFIG } from '@/config/identity';
 
@@ -43,7 +45,8 @@ async function gatherEvidence(userId: string, username: string) {
       where: { userId },
       orderBy: { createdAt: 'desc' },
       take: 10,
-      select: { content: true, platform: true },
+      // Counted for evidence strength only; draft text is never read (generated, not human).
+      select: { platform: true },
     }),
     postgres.decisionLog.findMany({
       orderBy: { createdAt: 'desc' },
@@ -98,8 +101,8 @@ export async function rebuildPersona(params: {
 
   const { profileText, outputs, decisions, signalGroups, feedback } = await gatherEvidence(userId, username);
 
-  const outputText = outputs.map((o) => String(o.content ?? '')).join('\n\n');
-  const text = [params.outputText?.trim(), profileText, outputText].filter(Boolean).join('\n\n').slice(0, 16_000);
+  // Human text only: pasted text + public profile. Generated drafts are not read (see rebuild-text.ts).
+  const text = buildRebuildText({ pastedText: params.outputText, profileText });
 
   if (!text || text.length < 40) {
     return { status: 'blocked', reason: 'insufficient_source_text' };

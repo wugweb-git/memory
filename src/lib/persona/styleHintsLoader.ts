@@ -1,6 +1,6 @@
 import { postgres } from '@/lib/db/postgres';
 import { IDENTITY_CONFIG } from '@/config/identity';
-import { buildStyleHints } from './styleHints';
+import { buildStyleHints, mergeHintTraits } from './styleHints';
 import { appendFixedVoiceRules } from './voice/fixedRules';
 
 /**
@@ -22,15 +22,20 @@ async function loadPersonaStyleHints(userId: string, timeoutMs: number): Promise
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const work = (async () => {
-      const [profile, traits] = await Promise.all([
+      // Read both trait stores: rebuild traits (behavioral_traits) used to never reach chat.
+      const [profile, traitScores, behavioral] = await Promise.all([
         postgres.personaProfile.findUnique({ where: { userId } }),
         postgres.traitScore.findMany({ where: { userId } }),
+        postgres.behavioralTrait.findMany({ where: { userId }, orderBy: { confidence: 'desc' }, take: 24 }),
       ]);
       return buildStyleHints({
         confidenceScore: profile?.confidenceScore,
         communicationStyle: profile?.communicationStyle,
         writingStyle: profile?.writingStyle,
-        traits: traits.map((t) => ({ trait: t.trait, score: t.score, confidence: t.confidence })),
+        traits: mergeHintTraits(
+          traitScores.map((t) => ({ trait: t.trait, score: t.score, confidence: t.confidence })),
+          behavioral.map((b) => ({ traitName: b.traitName, traitValue: b.traitValue, confidence: b.confidence })),
+        ),
       });
     })();
     work.catch(() => {});

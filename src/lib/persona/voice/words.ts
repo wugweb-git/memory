@@ -72,6 +72,11 @@ export const FILLER_WORD_CANDIDATES: readonly string[] = [
   'sophisticated',
   'state-of-the-art',
   'game-changing',
+  'innovative',
+  'revolutionary',
+  'best-in-class',
+  'next-generation',
+  'synergy',
 ];
 
 /** Proper nouns and terms kept as written. */
