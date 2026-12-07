@@ -125,7 +125,7 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
           </div>
           <div className="text-center">
             <p className="text-base text-text-primary font-medium">Choose a file</p>
-            <p className="text-sm text-text-secondary mt-1">PDF, text, Markdown, HTML, JSON, CSV or Word (.docx). Parsed straight into memory.</p>
+            <p className="text-sm text-text-secondary mt-1">PDF, text, Markdown, HTML, JSON, CSV or Word (.docx). Files skip review and go straight to memory.</p>
           </div>
         </div>
       ) : (

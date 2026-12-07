@@ -13,8 +13,10 @@ declare global {
   }
 }
 
-const SUPPORTED = typeof window !== 'undefined' &&
-  ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+/** Browser-only check. Read after mount so the server and first client render match. */
+function speechSupported(): boolean {
+  return typeof window !== 'undefined' && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+}
 
 function appendSpeech(current: string, spoken: string): string {
   return current.trim() ? `${current.trimEnd()} ${spoken}` : spoken;
@@ -31,6 +33,9 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
   const [saving, setSaving] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const recognitionRef = useRef<any>(null);
+  // null until mounted: the server cannot know, so it renders the neutral hint.
+  const [supported, setSupported] = useState<boolean | null>(null);
+  useEffect(() => setSupported(speechSupported()), []);
 
   // Stop the microphone if the panel unmounts mid-recording.
   useEffect(() => () => recognitionRef.current?.abort(), []);
@@ -125,9 +130,9 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
 
   const hint = recording
     ? 'Listening. Speak, then tap Stop.'
-    : SUPPORTED
-      ? 'Ctrl or Cmd + Enter also saves.'
-      : 'Voice input needs Chrome, Edge or Safari. Typing works everywhere.';
+    : supported === false
+      ? 'Voice input needs Chrome, Edge or Safari. Typing works everywhere.'
+      : 'Ctrl or Cmd + Enter also saves.';
 
   return (
     <section aria-labelledby="note-heading" className="space-y-4">
@@ -156,7 +161,7 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
         <button
           type="button"
           onClick={toggleRecording}
-          disabled={!SUPPORTED}
+          disabled={supported !== true}
           aria-pressed={recording}
           className={`inline-flex min-h-11 items-center gap-2 rounded-radius-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
             recording

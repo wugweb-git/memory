@@ -21,6 +21,7 @@ import {
   Plus,
 } from 'lucide-react';
 import ManualUpload from './components/ManualUpload';
+import { bufferItemTitle } from './item-title';
 import { BufferDeviceTools } from './components/DeviceTools';
 import { VoiceIngestion } from '@/app/component/VoiceIngestion';
 import { UniversalSync } from '@/app/component/UniversalSync';
@@ -47,11 +48,11 @@ interface BlobStats {
 type Tab = 'all' | 'raw' | 'reviewed' | 'promotable' | 'promoted';
 
 const TABS: Array<{ id: Tab; label: string; hint: string }> = [
-  { id: 'all', label: 'All', hint: 'Everything in the buffer' },
-  { id: 'raw', label: 'Raw', hint: 'Not looked at yet' },
+  { id: 'raw', label: 'To review', hint: 'Not looked at yet' },
   { id: 'reviewed', label: 'Reviewed', hint: 'You have checked these' },
   { id: 'promotable', label: 'Ready to promote', hint: 'Cleared to become memory' },
   { id: 'promoted', label: 'Promoted', hint: 'Already moved into memory' },
+  { id: 'all', label: 'All', hint: 'Everything in the buffer' },
 ];
 
 const STATUS_LABEL: Record<BlobStats['status'], string> = {
@@ -90,6 +91,7 @@ function stateColor(state: string) {
 
 function stateLabel(state: string) {
   if (state === 'promotable') return 'Ready to promote';
+  if (state === 'raw') return 'To review';
   return state.charAt(0).toUpperCase() + state.slice(1);
 }
 
@@ -122,7 +124,7 @@ export default function BufferControlSurface() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<Tab>('all');
+  const [activeTab, setActiveTab] = useState<Tab>('raw');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -279,8 +281,9 @@ export default function BufferControlSurface() {
 
   const visibleItems = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(i => i.id.toLowerCase().includes(q) || (i.source || '').toLowerCase().includes(q) || (i.type || '').toLowerCase().includes(q));
+    const titled = items.map(i => ({ ...i, title: bufferItemTitle(i.raw_payload) }));
+    if (!q) return titled;
+    return titled.filter(i => i.id.toLowerCase().includes(q) || (i.title || '').toLowerCase().includes(q) || (i.source || '').toLowerCase().includes(q) || (i.type || '').toLowerCase().includes(q));
   }, [items, search]);
   const selectedItem = useMemo(() => items.find(i => i.id === selectedId) ?? null, [items, selectedId]);
   const provenance = selectedItem?.trace_json?.provenance;
@@ -318,7 +321,7 @@ export default function BufferControlSurface() {
   ) : (
     <EmptyState
       title={activeTab === 'all' ? 'The buffer is empty' : `Nothing in "${TABS.find(t => t.id === activeTab)?.label}"`}
-      hint={activeTab === 'all' ? 'Upload a file, record a voice note or paste a link. Link, voice and device captures land here for review; uploads, files and imports go straight through the ingestion gate.' : 'Try another filter, or add something new to the buffer.'}
+      hint={activeTab === 'all' ? 'Write a note or paste a link. Notes, links and device captures land here for review. File uploads go straight to memory.' : activeTab === 'raw' ? 'Nothing is waiting for review. Synced sources and new captures show up here.' : 'Try another filter, or add something new to the buffer.'}
       action={
         <a href="#capture" className={`inline-flex min-h-12 items-center gap-2 rounded-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary hover:bg-accent ${focusRing}`}>
           <Plus size={16} aria-hidden="true" /> Add an item
@@ -493,8 +496,8 @@ export default function BufferControlSurface() {
                   type="search"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
-                  aria-label="Search loaded items by ID, source or type"
-                  placeholder="Search by source, type or ID"
+                  aria-label="Search loaded items by title, source or ID"
+                  placeholder="Search by title, source or ID"
                   className="min-h-12 w-full rounded-full border border-border-primary bg-bg-elevated pl-11 pr-4 text-base text-text-primary placeholder:text-text-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 />
               </div>
@@ -537,7 +540,7 @@ export default function BufferControlSurface() {
                     <button
                       type="button"
                       aria-pressed={selectedId === item.id}
-                      aria-label={`${item.source}, ${item.type}, ${stateLabel(item.state)}. ${selectedId === item.id ? 'Hide' : 'Show'} details`}
+                      aria-label={`${item.title ?? `${item.source} ${item.type}`}, ${stateLabel(item.state)}. ${selectedId === item.id ? 'Hide' : 'Show'} details`}
                       onClick={() => toggleSelected(item.id)}
                       className={`block min-h-16 w-full rounded-2xl border p-4 text-left transition-colors ${focusRing} ${
                         selectedId === item.id ? 'border-accent/50 bg-accent/10' : 'border-border-primary bg-bg-elevated hover:bg-bg-secondary active:bg-bg-tertiary'
@@ -545,14 +548,14 @@ export default function BufferControlSurface() {
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="truncate text-base font-medium text-text-primary">{item.source}</p>
-                          <p className="truncate text-sm text-text-secondary">{item.type}</p>
+                          <p className="line-clamp-2 text-base font-medium text-text-primary">{item.title ?? 'No readable text'}</p>
+                          <p className="truncate text-sm text-text-secondary">{item.source === item.type ? item.source : `${item.source}, ${item.type}`}</p>
                         </div>
                         <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${stateColor(item.state)}`}>{stateLabel(item.state)}</span>
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-3 text-sm text-text-secondary">
-                        <span className="tabular-nums">{formatSize(item.size)} - {formatDate(item.created_at)}</span>
-                        <span className="truncate font-mono" title={item.id}>{item.id.substring(0, 10)}…</span>
+                        <span>{formatDate(item.created_at)}</span>
+                        <span className="tabular-nums">{formatSize(item.size)}</span>
                       </div>
                     </button>
                     {selectedId === item.id && itemDetails}
@@ -568,12 +571,10 @@ export default function BufferControlSurface() {
                   <caption className="sr-only">Buffer items. Select a row to open its details.</caption>
                   <thead>
                     <tr className="border-b border-border-secondary bg-bg-secondary text-xs text-text-secondary">
-                      <th scope="col" className="px-5 py-3 font-medium">Source</th>
-                      <th scope="col" className="px-5 py-3 font-medium">Type</th>
+                      <th scope="col" className="px-5 py-3 font-medium">Item</th>
                       <th scope="col" className="px-5 py-3 font-medium">State</th>
-                      <th scope="col" className="px-5 py-3 font-medium">Size</th>
                       <th scope="col" className="px-5 py-3 font-medium">Added</th>
-                      <th scope="col" className="px-5 py-3 font-medium">Item ID</th>
+                      <th scope="col" className="px-5 py-3 font-medium">Size</th>
                       <th scope="col" className="px-5 py-3 text-right font-medium"><span className="sr-only">Details</span></th>
                     </tr>
                   </thead>
@@ -581,12 +582,12 @@ export default function BufferControlSurface() {
                     {loading ? (
                       Array.from({ length: 5 }).map((_, i) => (
                         <tr key={i}>
-                          <td colSpan={7} className="px-5 py-3"><Skeleton className="h-8 w-full motion-reduce:animate-none" /></td>
+                          <td colSpan={5} className="px-5 py-3"><Skeleton className="h-8 w-full motion-reduce:animate-none" /></td>
                         </tr>
                       ))
                     ) : visibleItems.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="p-4">{emptyState}</td>
+                        <td colSpan={5} className="p-4">{emptyState}</td>
                       </tr>
                     ) : (
                       visibleItems.map(item => (
@@ -595,20 +596,19 @@ export default function BufferControlSurface() {
                           onClick={() => toggleSelected(item.id)}
                           className={`cursor-pointer transition-colors hover:bg-bg-secondary ${selectedId === item.id ? 'bg-accent/10' : ''}`}
                         >
-                          <td className="px-5 py-3 font-medium text-text-primary">{item.source}</td>
-                          <td className="px-5 py-3 text-sm text-text-secondary">{item.type}</td>
+                          <td className="max-w-0 px-5 py-3">
+                            <p className={`truncate font-medium ${item.title ? 'text-text-primary' : 'text-text-tertiary'}`} title={item.title ?? undefined}>{item.title ?? 'No readable text'}</p>
+                            <p className="truncate text-xs text-text-secondary">{item.source === item.type ? item.source : `${item.source}, ${item.type}`}</p>
+                          </td>
                           <td className="px-5 py-3">
                             <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${stateColor(item.state)}`}>{stateLabel(item.state)}</span>
                           </td>
-                          <td className="px-5 py-3 text-sm tabular-nums text-text-secondary">{formatSize(item.size)}</td>
-                          <td className="px-5 py-3 text-sm text-text-secondary">{formatDate(item.created_at)}</td>
-                          <td className="px-5 py-3 font-mono text-xs text-text-secondary">
-                            <span title={item.id}>{item.id.substring(0, 12)}…</span>
-                          </td>
+                          <td className="whitespace-nowrap px-5 py-3 text-sm text-text-secondary">{formatDate(item.created_at)}</td>
+                          <td className="whitespace-nowrap px-5 py-3 text-sm tabular-nums text-text-secondary">{formatSize(item.size)}</td>
                           <td className="px-5 py-1 text-right">
                             <button
                               type="button"
-                              aria-label={`${selectedId === item.id ? 'Hide' : 'Show'} details for ${item.source} ${item.type}`}
+                              aria-label={`${selectedId === item.id ? 'Hide' : 'Show'} details for ${item.title ?? `${item.source} ${item.type}`}`}
                               aria-pressed={selectedId === item.id}
                               onClick={e => { e.stopPropagation(); toggleSelected(item.id); }}
                               className={`inline-flex h-11 w-11 items-center justify-center rounded-full text-text-tertiary transition-colors hover:bg-bg-secondary hover:text-text-primary ${focusRing}`}
