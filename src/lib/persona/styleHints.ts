@@ -23,13 +23,39 @@ function describeStyle(value: unknown): string[] {
   if (typeof value === 'string') push(value);
   else if (Array.isArray(value)) value.slice(0, 4).forEach(push);
   else if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    // The rebuild stores its learned voice under `synthesis` (rebuild.ts):
+    // voice = comma-separated adjectives, strengths = short phrases. Read it first.
+    const synthesis = obj.synthesis;
+    if (synthesis && typeof synthesis === 'object') {
+      const s = synthesis as Record<string, unknown>;
+      if (typeof s.voice === 'string') s.voice.split(',').slice(0, 4).forEach(push);
+      if (Array.isArray(s.strengths)) s.strengths.slice(0, 2).forEach(push);
+    }
     for (const k of ['tone', 'style', 'voice', 'formality', 'verbosity', 'keywords', 'traits']) {
-      const v = (value as Record<string, unknown>)[k];
+      const v = obj[k];
       if (Array.isArray(v)) v.slice(0, 3).forEach(push);
       else push(v);
     }
   }
-  return out.slice(0, 4);
+  return Array.from(new Set(out)).slice(0, 4);
+}
+
+/** Traits that describe the feedback loop, not a writing tendency; never shown as a hint. */
+const NON_STYLE_TRAITS = new Set(['alignment_feedback']);
+
+/**
+ * Merge the two trait stores the way the brain resolver does: `trait_scores`
+ * (brain feedback) first, then `behavioral_traits` (persona rebuild) wins by name.
+ */
+export function mergeHintTraits(
+  traitScores: Array<{ trait: string; score: number; confidence?: number | null }>,
+  behavioral: Array<{ traitName: string; traitValue: number; confidence?: number | null }>,
+): Array<{ trait: string; score: number; confidence?: number | null }> {
+  const byName = new Map<string, { trait: string; score: number; confidence?: number | null }>();
+  for (const t of traitScores) byName.set(t.trait, t);
+  for (const b of behavioral) byName.set(b.traitName, { trait: b.traitName, score: b.traitValue, confidence: b.confidence });
+  return Array.from(byName.values()).filter((t) => !NON_STYLE_TRAITS.has(t.trait));
 }
 
 export function buildStyleHints(input: StyleHintInput | null | undefined): string {

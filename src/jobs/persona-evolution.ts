@@ -1,7 +1,7 @@
 /**
  * Layer 4 — Persona Evolution Job
- * Daily, conservative re-derivation of the persona from REAL stored text
- * (public profile text + recent outputs), via rebuildPersona (which applies the
+ * Daily, conservative re-derivation of the persona from REAL human text
+ * (the public profile; generated drafts are counted, never read), via rebuildPersona (which applies the
  * AI-contamination gate and the confidence-gated, logged evolvePersonaField).
  *
  * Safety rules:
@@ -17,6 +17,7 @@ import { IDENTITY_CONFIG } from "@/config/identity";
 import { collectProfileRebuildText } from "@/lib/persona/rebuild-source";
 import { isVerifiedHuman } from "@/lib/persona/fingerprint";
 import { rebuildPersona } from "@/lib/persona/rebuild";
+import { buildRebuildText } from "@/lib/persona/rebuild-text";
 
 export const MIN_SOURCE_TEXT = 40; // matches rebuild.ts gate
 export const CONFIDENCE_FLOOR = 0.4; // matches evolvePersonaField gate
@@ -76,7 +77,7 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
         where: { userId },
         orderBy: { createdAt: "desc" },
         take: 10,
-        select: { content: true },
+        select: { id: true },
       }),
       postgres.decisionLog.count(),
       postgres.personaEvolutionLog.findFirst({
@@ -86,10 +87,8 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
     ]);
 
     usersProcessed = 1;
-    const text = [profileText, outputs.map((o) => String(o.content ?? "")).join("\n\n")]
-      .filter((s) => s && s.trim())
-      .join("\n\n")
-      .slice(0, 16_000);
+    // Same human-only text rebuildPersona learns from (drafts are counted, never read).
+    const text = buildRebuildText({ profileText });
     const hash = hashEvidence(text);
     const lastReason = last?.reason ?? null;
     const lastHash = lastReason && lastReason.startsWith(MARKER_PREFIX) ? lastReason.slice(MARKER_PREFIX.length) : null;
