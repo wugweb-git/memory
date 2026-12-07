@@ -337,6 +337,20 @@ export async function Promote_To_Memory(id: string) {
   };
 }
 
+/**
+ * The time the item itself happened, read from the payload (`published_at`, `event_time`, `timestamp`, `date`).
+ * Falls back to the buffer time when none is a valid date, or when it lies in the future.
+ */
+export function sourceEventTime(payload: Record<string, unknown> | null, fallback: Date): string {
+  for (const key of ['published_at', 'event_time', 'timestamp', 'date']) {
+    const v = payload?.[key];
+    if (typeof v !== 'string' && typeof v !== 'number') continue;
+    const d = new Date(v);
+    if (!Number.isNaN(d.getTime()) && d.getTime() <= fallback.getTime() + 60_000) return d.toISOString();
+  }
+  return fallback.toISOString();
+}
+
 /** The raw record a buffer item is promoted as. Shared by promotion and the intake backfill. */
 export function intakeRawFor(blob: {
   id: string; source: string | null; source_id: string | null; type: string | null;
@@ -352,7 +366,8 @@ export function intakeRawFor(blob: {
     source: blob.source || 'unknown',
     source_id: blob.source_id || blob.id,
     type: blob.type || 'external',
-    event_time: blob.created_at.toISOString(),
+    // When the thing happened (a feed's published date), not when the sync picked it up.
+    event_time: sourceEventTime(isObj ? payload : null, blob.created_at),
     content: isObj ? (payload.body ?? payload.content ?? payload.text ?? payload) : payload,
     // Surface structured fields (subject/from/...) as metadata, minus the body we promoted as content.
     metadata: {
