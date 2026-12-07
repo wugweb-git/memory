@@ -11,7 +11,9 @@
  *  - an evidence marker (persona_evolution_logs, changedField "evidence_marker") is written on each
  *    successful update, so the job is idempotent;
  *  - every run writes one status row (changedField "refresh_status") so /persona can show the last
- *    result, including skips (see persona/refresh-status.ts).
+ *    result, including skips (see persona/refresh-status.ts);
+ *  - a run with new evidence (persona updated, or the voice ledger changed) stores one skill-export
+ *    snapshot; a run with none stores nothing (A5 / SK8, persona/voice/snapshots.ts).
  */
 import { createHash } from "node:crypto";
 import { postgres } from "@/lib/db/postgres";
@@ -23,6 +25,7 @@ import { buildRebuildText } from "@/lib/persona/rebuild-text";
 import { applyWeeklyDecay } from "@/lib/persona/evolution";
 import { sourceGateWeight } from "@/lib/persona/confidence";
 import { REFRESH_FIELD, REFRESH_REASON, type RefreshOutcome, type RefreshStatus } from "@/lib/persona/refresh-status";
+import { storeEvolutionSnapshot, type SnapshotDecision } from "@/lib/persona/voice/snapshots";
 
 export const MIN_SOURCE_TEXT = 40; // matches rebuild.ts gate
 export const CONFIDENCE_FLOOR = 0.4; // matches evolvePersonaField gate
@@ -67,7 +70,23 @@ export interface PersonaEvolutionResult {
   skipped?: string;
   /** Weekly decay applied on a no-new-evidence day (steps 0 when nothing was due). */
   decay?: { steps: number; delta: number };
+  /** Whether this run stored a skill-export snapshot, and why. Absent on an errored run. */
+  snapshot?: SnapshotDecision | { store: false; reason: "snapshot_failed" };
   errors: string[];
+}
+
+/** A5: best effort. A failed snapshot never fails the run; an errored run stores none. */
+export async function snapshotAfterRun(
+  userId: string,
+  outcome: RefreshOutcome,
+  store: (userId: string, outcome: string) => Promise<SnapshotDecision> = storeEvolutionSnapshot,
+): Promise<PersonaEvolutionResult["snapshot"]> {
+  if (outcome === "error") return undefined;
+  try {
+    return await store(userId, outcome);
+  } catch {
+    return { store: false, reason: "snapshot_failed" };
+  }
 }
 
 async function recordRefresh(userId: string, status: RefreshStatus): Promise<void> {
@@ -164,6 +183,7 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
   }
 
   await recordRefresh(userId, { outcome, at: now.toISOString(), lastEvidenceAt });
+  const snapshot = await snapshotAfterRun(userId, outcome);
 
-  return { ok: errors.length === 0, job: "persona-evolution", usersProcessed, evolutionsApplied, skipped, decay, errors };
+  return { ok: errors.length === 0, job: "persona-evolution", usersProcessed, evolutionsApplied, skipped, decay, snapshot, errors };
 }

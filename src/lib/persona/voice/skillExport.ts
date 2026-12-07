@@ -7,18 +7,21 @@
  * summary of him as a person (`bioSummary`), `strengths` and `decisionStyle`.
  * Stored content columns are never selected here, so raw text is not even read.
  *
+ * Mode counts come from the voice ledger (`voice_samples`, IP5) and the stored
+ * blind tests (`voice_blind_tests`, IP10); see `ledger.ts`.
+ *
  * Read-only. `buildSkillExport` is pure; `loadSkillExport` takes an injectable db.
  */
 
-import { modeConfidenceLevel, MIN_EXAMPLES_FOR_MEDIUM, type VoiceConfidenceLevel } from './confidenceStandard';
-import { VOICE_MODE_KEYS, type VoiceModeKey } from './modes';
-import { countModeExamples, PLATFORM_TO_MODE, type ModeExampleCounts, type StoredPiece } from './modeMapping';
+import { MIN_BLIND_TEST_ITEMS, MIN_EXAMPLE_WORDS, MIN_EXAMPLES_FOR_MEDIUM, type StoredBlindTest, type VoiceConfidenceLevel } from './confidenceStandard';
+import { type VoiceModeKey } from './modes';
+import { countLedger, modeConfidences, type BlindTestRow, type LedgerRow, type ModeLedgerCounts } from './ledger';
 import { FIXED_VOICE_RULES } from './fixedRules';
 
 export const SKILL_EXPORT_SOURCE = 'Identity Prism skill export';
 export const SKILL_EXPORT_TIMELINE_LIMIT = 50;
 const TRAIT_LIMIT = 50;
-const PIECE_LIMIT = 5000;
+const LEDGER_LIMIT = 5000;
 const VOICE_WORD_LIMIT = 12;
 
 /**
@@ -34,12 +37,9 @@ export const SYNTHESIS_VOICE_LABEL = {
   note: 'Words a model wrote about his writing, not words he wrote. A candidate for the owner to accept or reject; never a sample and never a rule.',
 };
 
-/** Why every mode reads 0 today (owner accepted, 2026-12-07). */
+/** What the mode counts rest on. */
 export const MODE_COUNTS_NOTE =
-  'Counts stay at 0 until the app keeps a record of each piece he wrote himself, with its kind. Every stored output today is a generated draft, so none counts as an example.';
-
-/** `OutputLog.personaSnapshot.source` written by the output generator. */
-const GENERATOR_SNAPSHOT_SOURCE = 'L4_active';
+  `Counted from the voice ledger: pieces the owner pasted or marked as his own. A piece counts when it is in use, unedited, not derived from another piece, passed the AI-text gate and has at least ${MIN_EXAMPLE_WORDS} words. Held-back pieces are kept for the blind test and never counted. Generated drafts are never in the ledger.`;
 
 export interface SkillExportSnapshot {
   capturedAt: string;
@@ -64,7 +64,14 @@ export interface SkillExportSnapshot {
   };
   traits: Array<{ traitName: string; traitValue: number; confidence: number; evidenceCount: number }>;
   timeline: Array<{ createdAt: string; reason: string; confidenceDelta: number | null }>;
-  modes: Array<{ key: VoiceModeKey; examples: number; level: VoiceConfidenceLevel }>;
+  modes: Array<{
+    key: VoiceModeKey;
+    examples: number;
+    level: VoiceConfidenceLevel;
+    heldBack: number;
+    countedWords: number;
+    lastBlindTest: StoredBlindTest | null;
+  }>;
   feedback: { accepted: number; rejected: number; ignored: number; lastAt: string | null };
   /** Names the two confidence figures so neither is read as the other. */
   confidence: {
@@ -73,12 +80,12 @@ export interface SkillExportSnapshot {
   };
   /** What sat behind the mode counts, and what was left out and why. */
   modeEvidence: {
-    mappedField: 'OutputLog.platform';
-    mapping: Record<string, VoiceModeKey>;
-    verifiedHumanSignal: 'OutputFingerprint.verifiedHuman';
-    piecesSeen: number;
-    unmapped: number;
-    excluded: ModeExampleCounts['excluded'];
+    source: 'voice_samples';
+    blindTests: 'voice_blind_tests';
+    gate: 'persona/fingerprint.scoreAiContamination';
+    rowsSeen: number;
+    unknownMode: number;
+    excluded: Record<VoiceModeKey, ModeLedgerCounts['excluded']>;
     note: string;
   };
   rules: Array<{ id: string; text: string }>;
@@ -89,7 +96,9 @@ export interface SkillExportInput {
   profile: { confidenceScore?: number | null; writingStyle?: unknown; communicationStyle?: unknown } | null;
   traits: Array<{ traitName?: unknown; traitValue?: unknown; confidence?: unknown; evidenceCount?: unknown }>;
   timeline: Array<{ createdAt?: unknown; reason?: unknown; confidenceDelta?: unknown }>;
-  pieces: StoredPiece[];
+  /** Ledger rows, without text. */
+  ledger: LedgerRow[];
+  blindTests: BlindTestRow[];
   feedback: { groups: Array<{ feedbackType?: unknown; count?: unknown }>; lastAt: Date | string | null };
 }
 
@@ -135,7 +144,8 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
   const ws = obj(input.profile?.writingStyle);
   const cs = obj(input.profile?.communicationStyle);
   const overall = input.profile ? num(input.profile.confidenceScore) : null;
-  const counts = countModeExamples(input.pieces);
+  const counts = countLedger(input.ledger);
+  const perMode = modeConfidences(input.ledger, input.blindTests);
 
   return {
     capturedAt,
@@ -171,11 +181,14 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
       .map((e) => ({ createdAt: iso(e.createdAt), reason: cleanReason(e.reason), confidenceDelta: num(e.confidenceDelta) }))
       .filter((e): e is { createdAt: string; reason: string; confidenceDelta: number | null } => e.createdAt !== null)
       .slice(0, SKILL_EXPORT_TIMELINE_LIMIT),
-    // No blind test is recorded in this app, so no mode can report "high" from here.
-    modes: VOICE_MODE_KEYS.map((key) => ({
-      key,
-      examples: counts.examples[key],
-      level: modeConfidenceLevel(counts.examples[key]),
+    // High only after a stored blind test pass for that mode (IP10).
+    modes: perMode.map((m) => ({
+      key: m.key,
+      examples: m.examples,
+      level: m.level,
+      heldBack: m.heldBack,
+      countedWords: m.countedWords,
+      lastBlindTest: m.lastBlindTest,
     })),
     feedback: tallyFeedback(input.feedback),
     confidence: {
@@ -186,30 +199,41 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
       },
       perMode: {
         field: 'modes[].level',
-        standard: `Shared confidence standard: per kind of piece; low under ${MIN_EXAMPLES_FOR_MEDIUM} counted examples, medium at ${MIN_EXAMPLES_FOR_MEDIUM} or more, high only after a blind test.`,
+        standard: `Shared confidence standard: per kind of piece; low under ${MIN_EXAMPLES_FOR_MEDIUM} counted examples, medium at ${MIN_EXAMPLES_FOR_MEDIUM} or more, high only after a stored blind test where the drafts were not detected at ${MIN_BLIND_TEST_ITEMS} or more items.`,
         date: capturedAt,
       },
     },
     modeEvidence: {
-      mappedField: 'OutputLog.platform',
-      mapping: { ...PLATFORM_TO_MODE },
-      verifiedHumanSignal: 'OutputFingerprint.verifiedHuman',
-      piecesSeen: counts.piecesSeen,
-      unmapped: counts.unmapped,
-      excluded: counts.excluded,
+      source: 'voice_samples',
+      blindTests: 'voice_blind_tests',
+      gate: 'persona/fingerprint.scoreAiContamination',
+      rowsSeen: counts.rowsSeen,
+      unknownMode: counts.unknownMode,
+      excluded: Object.fromEntries(perMode.map((m) => [m.key, m.excluded])) as Record<VoiceModeKey, ModeLedgerCounts['excluded']>,
       note: MODE_COUNTS_NOTE,
     },
     rules: FIXED_VOICE_RULES.map((r) => ({ id: r.id, text: r.text })),
   };
 }
 
+/** Columns counting reads. Never `content`. */
+export const LEDGER_COUNT_SELECT = {
+  id: true,
+  mode: true,
+  editStatus: true,
+  status: true,
+  wordCount: true,
+  derived: true,
+  gateFlagged: true,
+} as const;
+
 /** Minimal slice of the Prisma client the export needs (injectable for tests). */
 export interface SkillExportDb {
   personaProfile: { findUnique(args: any): Promise<any> };
   behavioralTrait: { findMany(args: any): Promise<any[]> };
   personaEvolutionLog: { findMany(args: any): Promise<any[]> };
-  outputLog: { findMany(args: any): Promise<any[]> };
-  outputFingerprint: { findMany(args: any): Promise<any[]> };
+  voiceSample: { findMany(args: any): Promise<any[]> };
+  voiceBlindTest: { findMany(args: any): Promise<any[]> };
   feedbackMemory: { groupBy(args: any): Promise<any[]>; findFirst(args: any): Promise<any> };
 }
 
@@ -219,44 +243,12 @@ async function resolveDb(db?: SkillExportDb): Promise<SkillExportDb> {
   return mod.postgres as unknown as SkillExportDb;
 }
 
-/**
- * Turns output rows into pieces. The verdict is the current fingerprint row when it
- * still exists (the validation job may have re-scored it), else the verdict stored
- * with the output. A row with neither is not verified human.
- */
-export function outputsToPieces(
-  outputs: Array<{ platform?: unknown; decisionId?: unknown; personaSnapshot?: unknown }>,
-  fingerprints: Array<{ id: string; verifiedHuman: boolean }>,
-): StoredPiece[] {
-  const current = new Map(fingerprints.map((f) => [f.id, f.verifiedHuman === true]));
-  return outputs.map((o) => {
-    const snapshot = obj(o.personaSnapshot);
-    const fp = obj(snapshot.fingerprint);
-    const id = typeof fp.id === 'string' ? fp.id : null;
-    const verifiedHuman = id !== null && current.has(id) ? current.get(id) === true : fp.verifiedHuman === true;
-    return {
-      platform: typeof o.platform === 'string' ? o.platform : null,
-      verifiedHuman,
-      modelGenerated: Boolean(o.decisionId) || snapshot.source === GENERATOR_SNAPSHOT_SOURCE,
-    };
-  });
-}
-
-function fingerprintIds(outputs: Array<{ personaSnapshot?: unknown }>): string[] {
-  const ids = new Set<string>();
-  for (const o of outputs) {
-    const id = obj(obj(o.personaSnapshot).fingerprint).id;
-    if (typeof id === 'string' && id) ids.add(id);
-  }
-  return [...ids];
-}
-
 export async function loadSkillExport(
   userId: string,
   opts: { db?: SkillExportDb; now?: Date } = {},
 ): Promise<SkillExportSnapshot> {
   const db = await resolveDb(opts.db);
-  const [profile, traits, timeline, outputs, feedbackGroups, lastFeedback] = await Promise.all([
+  const [profile, traits, timeline, ledger, blindTests, feedbackGroups, lastFeedback] = await Promise.all([
     db.personaProfile.findUnique({
       where: { userId },
       select: { confidenceScore: true, writingStyle: true, communicationStyle: true },
@@ -273,29 +265,31 @@ export async function loadSkillExport(
       take: SKILL_EXPORT_TIMELINE_LIMIT,
       select: { createdAt: true, reason: true, confidenceDelta: true },
     }),
-    // `content` is deliberately not selected.
-    db.outputLog.findMany({
+    // `content` is deliberately not selected: the text never leaves the app.
+    db.voiceSample.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
-      take: PIECE_LIMIT,
-      select: { platform: true, decisionId: true, personaSnapshot: true },
+      take: LEDGER_LIMIT,
+      select: LEDGER_COUNT_SELECT,
+    }),
+    db.voiceBlindTest.findMany({
+      where: { userId },
+      orderBy: { testedAt: 'desc' },
+      take: LEDGER_LIMIT,
+      select: { mode: true, testedAt: true, items: true, result: true },
     }),
     // `notes` is deliberately not read.
     db.feedbackMemory.groupBy({ by: ['feedbackType'], where: { userId }, _count: { _all: true } }),
     db.feedbackMemory.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
   ]);
 
-  const ids = fingerprintIds(outputs);
-  const fingerprints = ids.length
-    ? await db.outputFingerprint.findMany({ where: { userId, id: { in: ids } }, select: { id: true, verifiedHuman: true } })
-    : [];
-
   return buildSkillExport({
     now: opts.now ?? new Date(),
     profile,
     traits,
     timeline,
-    pieces: outputsToPieces(outputs, fingerprints),
+    ledger,
+    blindTests,
     feedback: {
       groups: feedbackGroups.map((g: any) => ({ feedbackType: g.feedbackType, count: g._count?._all ?? g._count })),
       lastAt: lastFeedback?.createdAt ?? null,

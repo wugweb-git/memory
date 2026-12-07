@@ -25,13 +25,42 @@ function countOf(examples: number): number {
   return Number.isFinite(examples) && examples > 0 ? Math.floor(examples) : 0;
 }
 
-/** Level of one mode from its counted examples. High needs a passed blind test as well. */
+/**
+ * Items a blind test needs before its result can lift a mode to high: five real and
+ * five generated pieces (wugweb-voice `references/blind-test.md`, design step 1).
+ * A starting point; the owner has not yet set the number.
+ */
+export const MIN_BLIND_TEST_ITEMS = 10;
+
+/** A blind test as stored in the app (`voice_blind_tests`). */
+export interface StoredBlindTest {
+  testedAt: string;
+  items: number;
+  /** "not_detected" is the pass: judges could not pick the drafts at this many items. */
+  result: 'detected' | 'not_detected';
+}
+
+/** True only for a stored result where the drafts were not detected at enough items. */
+export function isBlindTestPass(test: StoredBlindTest | null | undefined): boolean {
+  return (
+    !!test &&
+    test.result === 'not_detected' &&
+    Number.isInteger(test.items) &&
+    test.items >= MIN_BLIND_TEST_ITEMS &&
+    Number.isFinite(new Date(test.testedAt).getTime())
+  );
+}
+
+/**
+ * Level of one mode from its counted examples. High needs, as well, a stored blind
+ * test for that mode whose latest result is a pass; nothing else can claim one.
+ */
 export function modeConfidenceLevel(
   examples: number,
-  opts: { blindTestPassed?: boolean } = {},
+  opts: { lastBlindTest?: StoredBlindTest | null } = {},
 ): VoiceConfidenceLevel {
   if (countOf(examples) < MIN_EXAMPLES_FOR_MEDIUM) return 'low';
-  return opts.blindTestPassed === true ? 'high' : 'medium';
+  return isBlindTestPass(opts.lastBlindTest) ? 'high' : 'medium';
 }
 
 /**

@@ -1,6 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../../src/generated/postgres"
+  provider      = "prisma-client-js"
+  output        = "../../src/generated/postgres"
   binaryTargets = ["native", "rhel-openssl-1.0.x", "rhel-openssl-3.0.x"]
 }
 
@@ -14,15 +14,15 @@ datasource db {
 }
 
 model DecisionLog {
-  id           String   @id @default(uuid())
-  userId       String
-  mode         String   // architect | founder | operator
+  id     String @id @default(uuid())
+  userId String
+  mode   String // architect | founder | operator
 
-  contextJson  Json
-  outputJson   Json
+  contextJson Json
+  outputJson  Json
 
-  confidence   Float
-  createdAt    DateTime @default(now())
+  confidence Float
+  createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
   @@map("decision_logs")
@@ -32,7 +32,7 @@ model FeedbackLog {
   id           String   @id @default(uuid())
   decisionId   String
   userId       String
-  feedbackType String   // accepted | ignored | rejected
+  feedbackType String // accepted | ignored | rejected
   comment      String?
   createdAt    DateTime @default(now())
 
@@ -46,8 +46,8 @@ model FeedbackLog {
 model OpportunityEvaluation {
   id             String   @id @default(uuid())
   userId         String
-  inputText      String   // the JD, brief, or idea text submitted
-  evaluationJson Json     // full output: fit_score, verdict, why_yes, why_no, action_items
+  inputText      String // the JD, brief, or idea text submitted
+  evaluationJson Json // full output: fit_score, verdict, why_yes, why_no, action_items
   fitScore       Float    @default(0.0)
   mode           String   @default("architect")
   createdAt      DateTime @default(now())
@@ -59,7 +59,7 @@ model OpportunityEvaluation {
 model BehaviorModel {
   id          String   @id @default(uuid())
   userId      String
-  modelType   String   // decision_model | habit_model | attention_model
+  modelType   String // decision_model | habit_model | attention_model
   key         String
   value       Json
   confidence  Float    @default(0.5)
@@ -75,7 +75,7 @@ model BehaviorModel {
 model TraitScore {
   id          String   @id @default(uuid())
   userId      String
-  trait       String   // analytical | reactive | structured | etc.
+  trait       String // analytical | reactive | structured | etc.
   score       Float
   confidence  Float    @default(0.5)
   occurrences Int      @default(1)
@@ -90,7 +90,7 @@ model TraitScore {
 model Preference {
   id          String   @id @default(uuid())
   userId      String
-  category    String   // communication | work | content | scheduling
+  category    String // communication | work | content | scheduling
   key         String
   value       Json
   explicit    Boolean  @default(false)
@@ -107,7 +107,7 @@ model Preference {
 model StylePattern {
   id         String   @id @default(uuid())
   userId     String
-  pattern    String   // e.g. "removes passive voice"
+  pattern    String // e.g. "removes passive voice"
   frequency  Int      @default(1)
   confidence Float    @default(0.5)
   lastSeen   DateTime @default(now())
@@ -233,16 +233,16 @@ model AdaptiveUxProfile {
 }
 
 model PublishingQueue {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   userId      String
   outputId    String
   platform    String
-  status      String   @default("pending")
+  status      String    @default("pending")
   scheduledAt DateTime?
   publishedAt DateTime?
-  retryCount  Int      @default(0)
+  retryCount  Int       @default(0)
   lastError   String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   @@index([userId, status])
   @@map("publishing_queue")
@@ -311,14 +311,14 @@ model SchedulerState {
 }
 
 model RetryQueue {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   queueType   String
   refId       String
-  status      String   @default("pending")
-  retryCount  Int      @default(0)
+  status      String    @default("pending")
+  retryCount  Int       @default(0)
   nextRetryAt DateTime?
   lastError   String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   @@index([queueType, status])
   @@map("retry_queue")
@@ -339,11 +339,11 @@ model ExecutionAuditLog {
 model OutputLog {
   id              String   @id @default(uuid())
   userId          String
-  decisionId      String?  // Link to L3 decision
-  platform        String   // linkedin | blog | memo | other
+  decisionId      String? // Link to L3 decision
+  platform        String // linkedin | blog | memo | other
   content         String
   status          String   @default("draft") // draft | pushed
-  personaSnapshot Json?    // Snapshot of L4 traits used for this generation
+  personaSnapshot Json? // Snapshot of L4 traits used for this generation
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -357,11 +357,11 @@ model OutputLog {
 model ProvenanceRecord {
   id           String   @id @default(uuid())
   userId       String
-  subjectType  String   // output | memory_packet | draft
+  subjectType  String // output | memory_packet | draft
   subjectId    String
   contentHash  String
   aiLikelihood Float
-  confidence   String   // low | medium
+  confidence   String // low | medium
   signals      Json
   source       String
   createdAt    DateTime @default(now())
@@ -381,9 +381,9 @@ model Profile {
   bio           String?
   avatarUrl     String?
   coverImageUrl String?
-  socialLinks   Json?    // Array of { platform, url }
-  sections      Json?    // Array of { id, type, title, content, settings }
-  theme         Json?    // { primaryColor, accentColor, font, mode }
+  socialLinks   Json? // Array of { platform, url }
+  sections      Json? // Array of { id, type, title, content, settings }
+  theme         Json? // { primaryColor, accentColor, font, mode }
   isPublished   Boolean  @default(false)
   test_run_id   String   @default("PROD")
   created_at    DateTime @default(now())
@@ -403,54 +403,54 @@ model Profile {
 // --- LAYER 1: MEMORY ---
 
 model MemoryPacket {
-  id                String   @id @default(uuid())
-  type              String
-  source            String
-  source_id         String
+  id        String @id @default(uuid())
+  type      String
+  source    String
+  source_id String
 
-  content           Json
-  metadata          Json
+  content  Json
+  metadata Json
 
-  event_time        DateTime
-  ingestion_time    DateTime @default(now())
-  last_updated      DateTime @updatedAt
+  event_time     DateTime
+  ingestion_time DateTime @default(now())
+  last_updated   DateTime @updatedAt
 
-  ownership         String   @default("self")
-  sensitivity       String   @default("normal") // normal | restricted
+  ownership   String @default("self")
+  sensitivity String @default("normal") // normal | restricted
 
-  priority          String   @default("medium") // low | medium | high | critical
-  confidence        Float    @default(1.0)
+  priority   String @default("medium") // low | medium | high | critical
+  confidence Float  @default(1.0)
 
-  status            String   @default("active") // active | partial | failed | archived
-  hash              String
+  status String @default("active") // active | partial | failed | archived
+  hash   String
 
-  trace             Json     // { origin, ingestion_path, parent_origin_id, retry_count, error_reason }
+  trace Json // { origin, ingestion_path, parent_origin_id, retry_count, error_reason }
 
-  embedding_status  String   @default("pending") // pending | processing | embedded | failed
-  processing_status String   @default("pending") // pending | retrying | failed | complete
-  semantic_status   String   @default("pending") // pending | processing | completed | partial | failed
+  embedding_status  String @default("pending") // pending | processing | embedded | failed
+  processing_status String @default("pending") // pending | retrying | failed | complete
+  semantic_status   String @default("pending") // pending | processing | completed | partial | failed
 
-  processing_lock   Boolean  @default(false)
-  locked_at         DateTime?
+  processing_lock Boolean   @default(false)
+  locked_at       DateTime?
 
-  attempt_count     Int      @default(0)
-  max_retries       Int      @default(3)
-  next_retry_at     DateTime?
-  last_retried_at   DateTime?
+  attempt_count        Int       @default(0)
+  max_retries          Int       @default(3)
+  next_retry_at        DateTime?
+  last_retried_at      DateTime?
   retry_classification String? // llm_failure | parse_error | db_error
 
-  fallback_used     Boolean  @default(false)
+  fallback_used Boolean @default(false)
 
-  is_embeddable     Boolean  @default(true)
-  schema_version    Int      @default(2)
-  processing_errors Json?    // Array of error objects [{ time, reason, level }]
-  semantic_errors   Json?    // Array of error objects [{ time, reason, level }]
+  is_embeddable     Boolean @default(true)
+  schema_version    Int     @default(2)
+  processing_errors Json? // Array of error objects [{ time, reason, level }]
+  semantic_errors   Json? // Array of error objects [{ time, reason, level }]
 
   // Owner-curated visibility: only packets with is_public = true may ground the
   // visitor-facing /ask chat. Default false (nothing is public until marked).
-  is_public         Boolean  @default(false)
+  is_public Boolean @default(false)
 
-  test_run_id       String   @default("PROD")
+  test_run_id String @default("PROD")
 
   @@index([source])
   @@index([type])
@@ -467,16 +467,16 @@ model MemoryPacket {
 }
 
 model Source {
-  id              String   @id @default(uuid())
-  name            String
-  type            String   // system | manual | external
+  id   String @id @default(uuid())
+  name String
+  type String // system | manual | external
 
-  trust_score     Float    @default(0.5)
-  priority_level  String   @default("medium") // high | medium | low
+  trust_score    Float  @default(0.5)
+  priority_level String @default("medium") // high | medium | low
 
-  auth_status     String   @default("disconnected")
-  last_sync       DateTime?
-  failure_count   Int      @default(0)
+  auth_status   String    @default("disconnected")
+  last_sync     DateTime?
+  failure_count Int       @default(0)
 
   @@index([name])
   @@map("sources")
@@ -488,10 +488,10 @@ model ActivityStream {
   activity_type String
   timestamp     DateTime @default(now())
 
-  intensity     Float?   @default(0.5)
-  source        String?
-  metadata      Json
-  test_run_id   String   @default("PROD")
+  intensity   Float?  @default(0.5)
+  source      String?
+  metadata    Json
+  test_run_id String  @default("PROD")
 
   @@index([packet_id])
   @@index([timestamp])
@@ -500,22 +500,22 @@ model ActivityStream {
 }
 
 model Signal {
-  id                 String   @id @default(uuid())
-  packet_id          String
-  type               String
-  category           String
-  source             String
+  id        String @id @default(uuid())
+  packet_id String
+  type      String
+  category  String
+  source    String
 
   intensity_absolute Float
   intensity_relative Float
   confidence         Float
   source_trust       Float
 
-  timestamp          DateTime
-  signal_hash        String   @unique
-  metadata           Json
-  test_run_id        String   @default("PROD")
-  processing_state   String   @default("complete")
+  timestamp        DateTime
+  signal_hash      String   @unique
+  metadata         Json
+  test_run_id      String   @default("PROD")
+  processing_state String   @default("complete")
 
   @@index([packet_id])
   @@index([type])
@@ -528,7 +528,7 @@ model Signal {
 model Pattern {
   id                String   @id @default(uuid())
   type              String
-  window_type       String   // 7d | 30d | all
+  window_type       String // 7d | 30d | all
   confidence        Float
   signal_count      Int
   consistency_score Float
@@ -547,15 +547,15 @@ model Pattern {
 // --- DOCUMENTS & ASSETS ---
 
 model Document {
-  id           String   @id @default(uuid())
+  id           String  @id @default(uuid())
   packet_id    String
   file_name    String
   file_type    String
   file_url     String
   size_bytes   Int
-  is_sensitive Boolean  @default(false)
+  is_sensitive Boolean @default(false)
   metadata     Json?
-  test_run_id  String   @default("PROD")
+  test_run_id  String  @default("PROD")
 
   @@index([packet_id])
   @@index([test_run_id])
@@ -563,13 +563,13 @@ model Document {
 }
 
 model IngestionLog {
-  id            String   @id @default(uuid())
-  packet_id     String?
-  decision      String   // ACCEPT | HOLD | REDIRECT | REJECT
-  reason        String
-  timestamp     DateTime @default(now())
-  raw_payload   Json?
-  test_run_id   String   @default("PROD")
+  id          String   @id @default(uuid())
+  packet_id   String?
+  decision    String // ACCEPT | HOLD | REDIRECT | REJECT
+  reason      String
+  timestamp   DateTime @default(now())
+  raw_payload Json?
+  test_run_id String   @default("PROD")
 
   @@index([timestamp])
   @@index([test_run_id])
@@ -578,13 +578,13 @@ model IngestionLog {
 
 // Renamed from Mongo's RetryQueue — the L5 RetryQueue keeps retry_queue.
 model PacketRetryQueue {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   packet_id     String
-  retry_count   Int      @default(0)
+  retry_count   Int       @default(0)
   last_attempt  DateTime?
-  status        String   @default("pending") // pending | failed
+  status        String    @default("pending") // pending | failed
   next_retry_at DateTime?
-  test_run_id   String   @default("PROD")
+  test_run_id   String    @default("PROD")
 
   @@index([status])
   @@index([next_retry_at])
@@ -593,14 +593,14 @@ model PacketRetryQueue {
 }
 
 model Embedding {
-  id              String   @id @default(uuid())
-  packet_id       String
+  id          String                       @id @default(uuid())
+  packet_id   String
   // pgvector column — written/queried via raw SQL (Prisma can't bind
   // Unsupported types). HNSW cosine index created in migration SQL.
-  embedding       Unsupported("vector(1536)")?
-  text_chunk      String
-  metadata        Json
-  test_run_id     String   @default("PROD")
+  embedding   Unsupported("vector(1536)")?
+  text_chunk  String
+  metadata    Json
+  test_run_id String                       @default("PROD")
 
   @@index([packet_id])
   @@index([test_run_id])
@@ -633,10 +633,10 @@ model SystemLog {
 }
 
 model SystemSettings {
-  id                String   @id @default(uuid())
-  key               String   @unique // e.g., "global_config"
-  value             Json     // { semantic_enabled, rag_enabled, model_override }
-  last_updated      DateTime @updatedAt
+  id           String   @id @default(uuid())
+  key          String   @unique // e.g., "global_config"
+  value        Json // { semantic_enabled, rag_enabled, model_override }
+  last_updated DateTime @updatedAt
 
   @@map("system_settings")
 }
@@ -644,20 +644,20 @@ model SystemSettings {
 // --- LAYER 2.5: SEMANTIC ENRICHMENT ---
 
 model SemanticObject {
-  id                String   @id @default(uuid())
-  packet_id         String
+  id        String @id @default(uuid())
+  packet_id String
 
-  entities          Json     // Array of { name, type, confidence, entity_id }
-  intents           Json     // Array of { intent, confidence }
-  topics            Json     // Array of { topic, confidence }
+  entities Json // Array of { name, type, confidence, entity_id }
+  intents  Json // Array of { intent, confidence }
+  topics   Json // Array of { topic, confidence }
 
-  model             String   @default("gpt-4o-mini")
-  confidence        Float
+  model               String   @default("gpt-4o-mini")
+  confidence          Float
   verification_status String   @default("verified") // verified | unverified
-  fallback          Boolean  @default(false)
-  processing_state  String   @default("complete") // pending | complete (atomicity)
-  timestamp         DateTime @default(now())
-  test_run_id       String   @default("PROD")
+  fallback            Boolean  @default(false)
+  processing_state    String   @default("complete") // pending | complete (atomicity)
+  timestamp           DateTime @default(now())
+  test_run_id         String   @default("PROD")
 
   @@index([packet_id])
   @@index([test_run_id])
@@ -666,29 +666,29 @@ model SemanticObject {
 }
 
 model Entity {
-  id                String   @id @default(uuid())
-  name              String
-  normalized_name   String
-  type              String   // person | company | concept | tool | other
-  confidence        Float
-  verified          Boolean  @default(false)
-  fallback          Boolean  @default(false)
+  id              String  @id @default(uuid())
+  name            String
+  normalized_name String
+  type            String // person | company | concept | tool | other
+  confidence      Float
+  verified        Boolean @default(false)
+  fallback        Boolean @default(false)
 
-  packet_ids        String[]
-  source_chunk_ids  String[] // Same as packet_ids but follows spec
-  occurrences       Int      @default(1)
-  last_seen         DateTime @default(now())
+  packet_ids       String[]
+  source_chunk_ids String[] // Same as packet_ids but follows spec
+  occurrences      Int      @default(1)
+  last_seen        DateTime @default(now())
 
-  embedding         Float[]  // 1536 dimension for similarity
-  metadata          Json?    // { source_count: number, last_seen_at: Date }
+  embedding Float[] // 1536 dimension for similarity
+  metadata  Json? // { source_count: number, last_seen_at: Date }
 
-  processing_state  String   @default("complete") // pending | complete (atomicity)
-  source_type       String   @default("llm")     // llm | fallback
-  dedup_hash        String   // hash(normalized_name + type)
+  processing_state String @default("complete") // pending | complete (atomicity)
+  source_type      String @default("llm") // llm | fallback
+  dedup_hash       String // hash(normalized_name + type)
 
-  test_run_id       String   @default("PROD")
+  test_run_id String @default("PROD")
 
-  aliases           EntityAlias[]
+  aliases EntityAlias[]
 
   @@unique([normalized_name, type, test_run_id])
   @@index([dedup_hash])
@@ -704,13 +704,13 @@ model Entity {
 }
 
 model EntityAlias {
-  id                String   @id @default(uuid())
-  entity_id         String
-  alias             String
-  confidence        Float
-  test_run_id       String   @default("PROD")
+  id          String @id @default(uuid())
+  entity_id   String
+  alias       String
+  confidence  Float
+  test_run_id String @default("PROD")
 
-  entity            Entity      @relation(fields: [entity_id], references: [id])
+  entity Entity @relation(fields: [entity_id], references: [id])
 
   @@index([alias, test_run_id])
   @@index([entity_id])
@@ -718,21 +718,21 @@ model EntityAlias {
 }
 
 model Relationship {
-  id                String   @id @default(uuid())
-  from_entity_id    String
-  to_entity_id      String
-  type              String   // uses | works_at | related_to | etc.
+  id             String @id @default(uuid())
+  from_entity_id String
+  to_entity_id   String
+  type           String // uses | works_at | related_to | etc.
 
-  confidence        Float
-  verified          Boolean  @default(false)
+  confidence Float
+  verified   Boolean @default(false)
 
-  source_chunk_ids  String[]
-  timestamp         DateTime @default(now())
+  source_chunk_ids String[]
+  timestamp        DateTime @default(now())
 
-  processing_state  String   @default("complete") // pending | complete (atomicity)
-  dedup_hash        String   // hash(from_id + to_id + type)
+  processing_state String @default("complete") // pending | complete (atomicity)
+  dedup_hash       String // hash(from_id + to_id + type)
 
-  test_run_id       String   @default("PROD")
+  test_run_id String @default("PROD")
 
   @@unique([dedup_hash, test_run_id])
   @@index([from_entity_id])
@@ -743,29 +743,29 @@ model Relationship {
 }
 
 model PendingEdge {
-  id              String   @id @default(uuid())
-  from_temp       String   // from_name
-  to_temp         String   // to_name
+  id              String @id @default(uuid())
+  from_temp       String // from_name
+  to_temp         String // to_name
   type            String
-  confidence      Float    // weight
+  confidence      Float // weight
   source_chunk_id String
 
-  test_run_id     String   @default("PROD")
-  created_at      DateTime @default(now())
+  test_run_id String   @default("PROD")
+  created_at  DateTime @default(now())
 
   @@index([test_run_id])
   @@map("pending_edges")
 }
 
 model Topic {
-  id                String   @id @default(uuid())
-  name              String
-  strength          Float
-  packet_ids        String[]
-  last_updated      DateTime @default(now())
+  id           String   @id @default(uuid())
+  name         String
+  strength     Float
+  packet_ids   String[]
+  last_updated DateTime @default(now())
 
-  processing_state  String   @default("complete") // pending | complete (atomicity)
-  test_run_id       String   @default("PROD")
+  processing_state String @default("complete") // pending | complete (atomicity)
+  test_run_id      String @default("PROD")
 
   @@unique([name, test_run_id])
   @@index([processing_state])
@@ -776,7 +776,7 @@ model Topic {
 // --- LAYER 0: QUARANTINE (Blob Store) ---
 
 model BlobItem {
-  id          String   @id @default(uuid())
+  id          String      @id @default(uuid())
   type        String
   source      String
   source_id   String?
@@ -784,13 +784,13 @@ model BlobItem {
   file_ref    String?
   size        Int
   hash        String
-  state       String   @default("raw")
+  state       String      @default("raw")
   trace_json  Json
   owner_id    String?
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+  created_at  DateTime    @default(now())
+  updated_at  DateTime    @updatedAt
   expires_at  DateTime?
-  test_run_id String   @default("PROD")
+  test_run_id String      @default("PROD")
   events      BlobEvent[]
 
   @@index([hash])
@@ -807,7 +807,7 @@ model BlobEvent {
   payload    Json?
   created_at DateTime @default(now())
 
-  blob       BlobItem @relation(fields: [blob_id], references: [id], onDelete: Cascade)
+  blob BlobItem @relation(fields: [blob_id], references: [id], onDelete: Cascade)
 
   @@index([blob_id])
   @@map("blob_events")
@@ -816,9 +816,9 @@ model BlobEvent {
 // Distributed rate-limit counters (Neon-backed so limits hold across
 // serverless instances — the prior in-memory Map reset per cold start).
 model RateLimitCounter {
-  key       String   @id
-  count     Int      @default(1)
-  resetAt   DateTime
+  key     String   @id
+  count   Int      @default(1)
+  resetAt DateTime
 
   @@map("rate_limit_counters")
 }
@@ -826,15 +826,15 @@ model RateLimitCounter {
 // Pulse — direct wellbeing/momentum check-ins (src/lib/pulse/*). Not tied to
 // a memory packet, so it's its own table rather than reusing Signal.
 model PulseCheckin {
-  id            String   @id @default(uuid())
-  userId        String
-  motivation    Float
-  energy        Float
-  stress        Float
-  attention     Float
-  burnoutRisk   Float
-  flagged       Boolean  @default(false)
-  createdAt     DateTime @default(now())
+  id          String   @id @default(uuid())
+  userId      String
+  motivation  Float
+  energy      Float
+  stress      Float
+  attention   Float
+  burnoutRisk Float
+  flagged     Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   @@index([userId, createdAt])
   @@map("pulse_checkins")
@@ -852,4 +852,60 @@ model PasskeyCredential {
   lastUsedAt   DateTime?
 
   @@map("memory_passkey_credentials")
+}
+
+// ─── Voice ledger (Module 6, section 10A: IP5, SK7, SK8, IP10) ───────────────
+// One row per piece of the owner's own writing. The text is kept in the app for
+// later reading but never leaves it: the skill export selects counts only.
+model VoiceSample {
+  id                String    @id @default(uuid())
+  userId            String
+  mode              String // one of the twelve keys in src/lib/persona/voice/modes.ts
+  editStatus        String // unedited | edited_by_others | ai_assisted
+  status            String    @default("in_use") // in_use | held_back | removed
+  wordCount         Int
+  source            String // where the original lives, as the owner named it
+  writtenAt         DateTime? // when he wrote it, if known
+  derived           Boolean   @default(false) // merged or republished from another piece; never counted
+  content           String
+  contentHash       String
+  // SK7: verdict of the AI-text gate (persona/fingerprint.ts) at intake.
+  gateAiProbability Float
+  gateFlagged       Boolean
+  gateCheckedAt     DateTime  @default(now())
+  removedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([userId, contentHash])
+  @@index([userId, mode, status])
+  @@map("voice_samples")
+}
+
+// IP10: one row per blind test of a kind of piece (blind-test.md).
+model VoiceBlindTest {
+  id        String   @id @default(uuid())
+  userId    String
+  mode      String
+  testedAt  DateTime
+  items     Int
+  result    String // detected | not_detected
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, mode, testedAt])
+  @@map("voice_blind_tests")
+}
+
+// A5 / SK8: the skill export as it stood at the end of a scheduled evolution run.
+model VoiceExportSnapshot {
+  id          String   @id @default(uuid())
+  userId      String
+  evidenceKey String // hash of the ledger and blind tests behind this snapshot
+  trigger     String // what was new: persona_updated | ledger_changed
+  snapshot    Json
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("voice_export_snapshots")
 }

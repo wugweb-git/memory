@@ -11,6 +11,7 @@ import { ConfirmDialog, buildRollbackDescription, useConfirm } from '@/component
 import { describeReason, groupTimeline, rollbackIdOf, type LogRow } from '@/lib/persona/rebuild-log';
 import { refreshLabel, type RefreshStatus } from '@/lib/persona/refresh-status';
 import { formatStyleEntry, isDuplicateSummary, traitConfidenceText } from './style-display';
+import { VoiceConfidence } from './VoiceConfidence';
 
 type Trait = { id: string; traitName: string; traitValue: number; confidence: number; evidenceCount: number };
 type EvolutionLog = { id: string; changedField: string | null; oldValue: unknown; newValue: unknown; reason: string | null; confidenceDelta: number | null; createdAt: string };
@@ -466,6 +467,9 @@ export default function PersonaIntelligencePage() {
           </ul>
         )}
       </section>
+
+      {/* Confidence by kind of piece (C3) */}
+      {userId && <VoiceConfidence userId={userId} />}
 
       {/* Evolution timeline */}
       <section className="glass-panel rounded-3xl border border-border-secondary p-5 space-y-3">

@@ -2,13 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  PLATFORM_TO_MODE,
-  UNMAPPED_MODE,
-  countModeExamples,
-  modeForPlatform,
-} from '../../src/lib/persona/voice/modeMapping.ts';
-import { VOICE_MODE_KEYS, isVoiceModeKey } from '../../src/lib/persona/voice/modes.ts';
+import { VOICE_MODE_KEYS } from '../../src/lib/persona/voice/modes.ts';
 import {
   EXCLUDED_DECISION_TRAITS,
   MODE_COUNTS_NOTE,
@@ -16,89 +10,10 @@ import {
   buildSkillExport,
   cleanVoiceWords,
   loadSkillExport,
-  outputsToPieces,
   tallyFeedback,
 } from '../../src/lib/persona/voice/skillExport.ts';
 
 const SECRET_TEXT = 'I wrote this sentence myself and it must never leave the app.';
-
-describe('mode mapping (OutputLog.platform -> kind of piece)', () => {
-  it('maps the listed platforms', () => {
-    assert.equal(modeForPlatform('linkedin'), 'linkedin-post');
-    assert.equal(modeForPlatform('portfolio'), 'case-study');
-    assert.equal(modeForPlatform('behance'), 'captions');
-    assert.equal(modeForPlatform('dribbble'), 'captions');
-    assert.equal(modeForPlatform('  LinkedIn '), 'linkedin-post');
-  });
-
-  it('sends everything else to the unmapped bucket', () => {
-    for (const p of ['blog', 'medium', 'memo', 'x', 'facebook', 'substack', 'other', 'cms', 'email-digest', 'export-api', '', 'toString', 'constructor']) {
-      assert.equal(modeForPlatform(p), UNMAPPED_MODE, p);
-    }
-    for (const p of [null, undefined, 7, {}]) assert.equal(modeForPlatform(p), UNMAPPED_MODE);
-  });
-
-  it('only maps to real mode keys, and "unmapped" is not one', () => {
-    for (const mode of Object.values(PLATFORM_TO_MODE)) assert.equal(isVoiceModeKey(mode), true);
-    assert.equal(isVoiceModeKey(UNMAPPED_MODE), false);
-  });
-});
-
-describe('counting examples per mode', () => {
-  const human = (platform: string) => ({ platform, verifiedHuman: true, modelGenerated: false });
-
-  it('counts verified human, owner-written pieces once, in one mode', () => {
-    const c = countModeExamples([human('linkedin'), human('linkedin'), human('linkedin'), human('behance'), human('dribbble'), human('portfolio')]);
-    assert.equal(c.examples['linkedin-post'], 3);
-    assert.equal(c.examples.captions, 2);
-    assert.equal(c.examples['case-study'], 1);
-    assert.equal(c.unmapped, 0);
-    assert.equal(Object.values(c.examples).reduce((a, b) => a + b, 0), 6);
-    assert.deepEqual(Object.keys(c.examples), [...VOICE_MODE_KEYS]);
-  });
-
-  it('reports unmapped pieces separately and counts them toward no mode', () => {
-    const c = countModeExamples([human('blog'), human('memo'), human('linkedin')]);
-    assert.equal(c.unmapped, 2);
-    assert.equal(Object.values(c.examples).reduce((a, b) => a + b, 0), 1);
-  });
-
-  it('never counts a piece the app has not verified as human', () => {
-    const c = countModeExamples([{ platform: 'linkedin', verifiedHuman: false, modelGenerated: false }]);
-    assert.equal(c.examples['linkedin-post'], 0);
-    assert.equal(c.excluded.notVerifiedHuman, 1);
-  });
-
-  it('never counts a model-written draft, even one that passed the check', () => {
-    const c = countModeExamples([
-      { platform: 'linkedin', verifiedHuman: true, modelGenerated: true },
-      { platform: 'blog', verifiedHuman: true, modelGenerated: true },
-    ]);
-    assert.equal(c.examples['linkedin-post'], 0);
-    assert.equal(c.unmapped, 0);
-    assert.equal(c.excluded.modelGenerated, 2);
-    assert.equal(c.excluded.modelGeneratedByMode['linkedin-post'], 1);
-    assert.equal(c.excluded.modelGeneratedByMode[UNMAPPED_MODE], 1);
-  });
-});
-
-describe('outputsToPieces', () => {
-  it('prefers the current fingerprint verdict over the one stored with the output', () => {
-    const pieces = outputsToPieces(
-      [
-        { platform: 'linkedin', decisionId: 'd1', personaSnapshot: { source: 'L4_active', fingerprint: { id: 'f1', verifiedHuman: true } } },
-        { platform: 'blog', decisionId: 'd2', personaSnapshot: { source: 'L4_active', fingerprint: { id: 'gone', verifiedHuman: true } } },
-        { platform: 'memo', decisionId: null, personaSnapshot: null },
-      ],
-      [{ id: 'f1', verifiedHuman: false }],
-    );
-    assert.deepEqual(pieces, [
-      { platform: 'linkedin', verifiedHuman: false, modelGenerated: true },
-      { platform: 'blog', verifiedHuman: true, modelGenerated: true },
-      { platform: 'memo', verifiedHuman: false, modelGenerated: false },
-    ]);
-  });
-});
 
 describe('feedback totals and voice words', () => {
   it('totals the three marks and ignores anything else', () => {
@@ -149,13 +64,15 @@ function fakeDb() {
         { createdAt: new Date('2026-12-06T01:59:00Z'), reason: 'persona_rebuild', confidenceDelta: 0.026, newValue: { bioSummary: SECRET_TEXT } },
       ]),
     },
-    outputLog: {
-      findMany: rec('outputs', [
-        { platform: 'linkedin', decisionId: 'd1', content: SECRET_TEXT, personaSnapshot: { source: 'L4_active', fingerprint: { id: 'f1', verifiedHuman: true } } },
-        { platform: 'blog', decisionId: 'd2', content: SECRET_TEXT, personaSnapshot: { source: 'L4_active', fingerprint: { id: 'f2', verifiedHuman: true } } },
+    // A real db would not return `content` (it is not selected); the fake returns it to prove it is never passed on.
+    voiceSample: {
+      findMany: rec('ledger', [
+        { id: 's1', mode: 'linkedin-post', editStatus: 'unedited', status: 'in_use', wordCount: 120, derived: false, gateFlagged: false, content: SECRET_TEXT },
+        { id: 's2', mode: 'linkedin-post', editStatus: 'ai_assisted', status: 'in_use', wordCount: 120, derived: false, gateFlagged: false, content: SECRET_TEXT },
+        { id: 's3', mode: 'linkedin-post', editStatus: 'unedited', status: 'held_back', wordCount: 120, derived: false, gateFlagged: false, content: SECRET_TEXT },
       ]),
     },
-    outputFingerprint: { findMany: rec('fingerprints', [{ id: 'f1', verifiedHuman: true }, { id: 'f2', verifiedHuman: false }]) },
+    voiceBlindTest: { findMany: rec('blindTests', []) },
     feedbackMemory: {
       groupBy: rec('feedbackGroups', [{ feedbackType: 'accepted', _count: { _all: 3 } }, { feedbackType: 'rejected', _count: { _all: 1 } }]),
       findFirst: rec('feedbackLast', { createdAt: new Date('2026-12-05T08:00:00Z'), notes: SECRET_TEXT }),
@@ -184,10 +101,13 @@ describe('skill export snapshot', () => {
     assert.deepEqual(snap.feedback, { accepted: 3, rejected: 1, ignored: 0, lastAt: '2026-12-05T08:00:00.000Z' });
 
     assert.deepEqual(snap.modes.map((m) => m.key), [...VOICE_MODE_KEYS]);
-    assert.ok(snap.modes.every((m) => m.examples === 0 && m.level === 'low'), 'generated drafts are never examples');
-    assert.equal(snap.modeEvidence.excluded.modelGenerated, 1);
-    assert.equal(snap.modeEvidence.excluded.notVerifiedHuman, 1);
-    assert.equal(snap.modeEvidence.unmapped, 0);
+    const li = snap.modes.find((m) => m.key === 'linkedin-post')!;
+    assert.deepEqual(li, { key: 'linkedin-post', examples: 1, level: 'low', heldBack: 1, countedWords: 120, lastBlindTest: null });
+    assert.ok(snap.modes.filter((m) => m.key !== 'linkedin-post').every((m) => m.examples === 0 && m.level === 'low'));
+    assert.equal(snap.modeEvidence.source, 'voice_samples');
+    assert.equal(snap.modeEvidence.rowsSeen, 3);
+    assert.equal(snap.modeEvidence.excluded['linkedin-post'].notUnedited, 1);
+    assert.equal(snap.modeEvidence.unknownMode, 0);
     assert.equal(snap.modeEvidence.note, MODE_COUNTS_NOTE);
 
     assert.equal(snap.confidence.overallPersonaScore.value, 0.98);
@@ -204,31 +124,44 @@ describe('skill export snapshot', () => {
   it('asks the database for the user only, never for content or notes, and caps the timeline at 50', async () => {
     const db = fakeDb();
     await loadSkillExport('u1', { db });
-    for (const name of ['profile', 'traits', 'timeline', 'outputs', 'feedbackGroups', 'feedbackLast', 'fingerprints']) {
+    for (const name of ['profile', 'traits', 'timeline', 'ledger', 'blindTests', 'feedbackGroups', 'feedbackLast']) {
       assert.equal(db.calls[name].where.userId, 'u1', name);
     }
     assert.equal(db.calls.timeline.take, 50);
-    assert.equal(db.calls.outputs.select.content, undefined);
+    assert.equal(db.calls.ledger.select.content, undefined);
+    assert.equal(db.calls.ledger.select.contentHash, undefined);
     assert.equal(db.calls.profile.select.decisionStyle, undefined);
     assert.equal(db.calls.feedbackLast.select.notes, undefined);
-    assert.deepEqual(db.calls.fingerprints.where.id, { in: ['f1', 'f2'] });
   });
 
-  it('reports medium at three counted examples and stays low below', () => {
-    const piece = (platform: string) => ({ platform, verifiedHuman: true, modelGenerated: false });
-    const snap = buildSkillExport({
+  it('reports medium at three counted examples, low below, and high only with a stored pass', () => {
+    const piece = (mode: string) => ({ mode, editStatus: 'unedited', status: 'in_use', wordCount: 80, derived: false, gateFlagged: false });
+    const base = {
       now: new Date('2026-12-07T00:00:00Z'),
       profile: null,
       traits: [],
       timeline: [],
-      pieces: [piece('linkedin'), piece('linkedin'), piece('linkedin'), piece('behance'), piece('blog')],
+      ledger: [piece('linkedin-post'), piece('linkedin-post'), piece('linkedin-post'), piece('email'), piece('email'), piece('email'), piece('captions'), piece('blog')],
       feedback: { groups: [], lastAt: null },
+    };
+    const snap = buildSkillExport({ ...base, blindTests: [] });
+    const level = (s: typeof snap, key: string) => s.modes.find((m) => m.key === key)!;
+    assert.equal(level(snap, 'linkedin-post').level, 'medium');
+    assert.equal(level(snap, 'linkedin-post').examples, 3);
+    assert.equal(level(snap, 'captions').level, 'low');
+    assert.equal(snap.modeEvidence.unknownMode, 1);
+    assert.ok(snap.modes.every((m) => m.level !== 'high'), 'no blind test is stored');
+
+    const tested = buildSkillExport({
+      ...base,
+      blindTests: [
+        { mode: 'linkedin-post', testedAt: '2026-12-05T00:00:00Z', items: 10, result: 'not_detected' },
+        { mode: 'email', testedAt: '2026-12-05T00:00:00Z', items: 10, result: 'detected' },
+      ],
     });
-    const level = (key: string) => snap.modes.find((m) => m.key === key);
-    assert.deepEqual(level('linkedin-post'), { key: 'linkedin-post', examples: 3, level: 'medium' });
-    assert.deepEqual(level('captions'), { key: 'captions', examples: 1, level: 'low' });
-    assert.equal(snap.modeEvidence.unmapped, 1);
-    assert.ok(snap.modes.every((m) => m.level !== 'high'), 'no blind test is recorded here');
+    assert.equal(level(tested, 'linkedin-post').level, 'high');
+    assert.deepEqual(level(tested, 'linkedin-post').lastBlindTest, { testedAt: '2026-12-05T00:00:00.000Z', items: 10, result: 'not_detected' });
+    assert.equal(level(tested, 'email').level, 'medium');
     assert.equal(snap.style.confidenceScore, null);
     assert.equal(snap.style.communicationStyle.synthesis.voice, '');
   });
