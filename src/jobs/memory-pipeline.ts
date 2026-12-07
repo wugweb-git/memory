@@ -10,6 +10,10 @@
  *
  * Fix: same batch logic, called from a real route (`/api/jobs/process`) that
  * Vercel Cron (or an external trigger) hits every N minutes.
+ *
+ * Retries: each stage has its own counter and next-retry time (see
+ * src/lib/memory/stage-retry.ts). Error classes decide whether a failure is parked
+ * (permanent) or retried later (retryable).
  */
 import { postgres as prisma } from '@/lib/db/postgres';
 import { processEmbedding } from '@/lib/memory/rag';
@@ -18,19 +22,13 @@ import { SettingsController } from '@/lib/memory/settings';
 import { IntelligenceEngine } from '@/lib/processing/intelligence';
 import { ProcessingEngine } from '@/lib/processing/engine';
 import { SemanticEngine } from '@/lib/processing/semantic';
-
-function classifyError(err: any): 'transient' | 'permanent' | 'llm_unavailable' {
-  const msg = err?.message || '';
-  if (msg.includes('429') || msg.includes('quota') || msg.includes('rate limit')) return 'llm_unavailable';
-  if (msg.includes('network') || msg.includes('timeout') || msg.includes('socket') || msg.includes('ECONN')) return 'transient';
-  return 'permanent';
-}
-
-function getNextRetryAt(retryCount: number): Date {
-  const delays = [1 * 60_000, 5 * 60_000, 30 * 60_000, 120 * 60_000];
-  const delay = delays[retryCount] || 120 * 60_000;
-  return new Date(Date.now() + delay);
-}
+import {
+  classifyPipelineError,
+  staleStagePlan,
+  stageNextRetryAt,
+  STAGE_MAX_ATTEMPTS,
+  type ErrorClass,
+} from '@/lib/memory/stage-retry';
 
 /** The process route allows 60s; keep the whole pass inside 50s and never start work that cannot finish. */
 const PIPELINE_BUDGET_MS = 50_000;
@@ -50,9 +48,46 @@ function withDeadline<T>(work: Promise<T>, deadline: number, label: string): Pro
   return Promise.race([work, cutoff]).finally(() => clearTimeout(timer));
 }
 
-/** Clears processing locks stuck for >10 minutes (crashed/timed-out workers). */
-export async function clearStaleLocks() {
-  const staleThreshold = new Date(Date.now() - 10 * 60 * 1000);
+type Stage = 'embedding' | 'processing' | 'semantic';
+
+/** Field names per stage on memory_packets. */
+const STAGE = {
+  embedding: { status: 'embedding_status', count: 'embedding_attempt_count', next: 'embedding_next_retry_at', max: MAX_EMBED_ATTEMPTS },
+  processing: { status: 'processing_status', count: 'processing_attempt_count', next: 'processing_next_retry_at', max: STAGE_MAX_ATTEMPTS.processing },
+  semantic: { status: 'semantic_status', count: 'semantic_attempt_count', next: 'semantic_next_retry_at', max: STAGE_MAX_ATTEMPTS.semantic },
+} as const satisfies Record<Stage, { status: string; count: string; next: string; max: number }>;
+
+/**
+ * Data for a failed attempt at one stage. Permanent errors and exhausted attempts park the
+ * row as `failed`. Retryable errors put it back to `pending` with a back-off.
+ */
+function stageFailureData(stage: Stage, attemptsSoFar: number, cls: ErrorClass, now: Date): Record<string, unknown> {
+  const f = STAGE[stage];
+  const attempts = attemptsSoFar + 1;
+  const parked = cls.kind === 'permanent' || attempts >= f.max;
+  return {
+    [f.status]: parked ? 'failed' : 'pending',
+    [f.count]: attempts,
+    [f.next]: parked ? null : stageNextRetryAt(attempts, now),
+    retry_classification: cls.classification,
+    last_retried_at: now,
+  };
+}
+
+/** Resets L2 or L2.5 rows stuck in processing for longer than STALE_LOCK_MS, and records `stale_lock`. */
+async function resetStaleStage(stage: 'processing' | 'semantic', now: Date) {
+  const plan = staleStagePlan(stage, now);
+  const exhausted = await prisma.memoryPacket.updateMany({ where: plan.exhaust.where as any, data: plan.exhaust.data as any });
+  const requeued = await prisma.memoryPacket.updateMany({ where: plan.requeue.where as any, data: plan.requeue.data as any });
+  return { requeued: requeued.count, failed: exhausted.count };
+}
+
+/** Clears processing locks stuck for >10 minutes, and hands back stuck stages. */
+export async function clearStaleLocks(now = new Date()) {
+  const staleThreshold = new Date(now.getTime() - 10 * 60 * 1000);
+  // L2 and L2.5 first: their stuck rows are found by locked_at, which the generic lock clear below nulls.
+  const staleProcessing = await resetStaleStage('processing', now);
+  const staleSemantic = await resetStaleStage('semantic', now);
   const cleared = await prisma.memoryPacket.updateMany({
     where: { processing_lock: true, locked_at: { lt: staleThreshold } },
     data: { processing_lock: false, locked_at: null },
@@ -62,7 +97,7 @@ export async function clearStaleLocks() {
     where: { embedding_status: 'processing', last_updated: { lt: staleThreshold } },
     data: { embedding_status: 'pending' },
   });
-  return { cleared: cleared.count, resetProcessing: stuck.count };
+  return { cleared: cleared.count, resetProcessing: stuck.count, staleProcessing, staleSemantic };
 }
 
 /** L1 — embeds pending memory packets (priority: fresh > backlog, capped batch). */
@@ -81,9 +116,12 @@ export async function runEmbeddingWorker(
       embedding_status: 'pending',
       status: 'active',
       is_embeddable: true,
-      OR: [{ attempt_count: 0 }, { next_retry_at: { lte: now }, attempt_count: { lt: MAX_EMBED_ATTEMPTS } }],
+      OR: [
+        { embedding_attempt_count: 0 },
+        { embedding_next_retry_at: { lte: now }, embedding_attempt_count: { lt: MAX_EMBED_ATTEMPTS } },
+      ],
     },
-    orderBy: [{ priority: 'desc' }, { ingestion_time: 'desc' }, { attempt_count: 'asc' }],
+    orderBy: [{ priority: 'desc' }, { ingestion_time: 'desc' }, { embedding_attempt_count: 'asc' }],
     take: batchSize,
   });
 
@@ -103,17 +141,9 @@ export async function runEmbeddingWorker(
       else embedded += 1;
     } catch (err: any) {
       failed += 1;
-      const type = classifyError(err);
-      const isPermanent = type === 'permanent' || packet.attempt_count >= 2;
       await prisma.memoryPacket.update({
         where: { id: packet.id },
-        data: {
-          embedding_status: isPermanent ? 'failed' : 'pending',
-          retry_classification: type,
-          attempt_count: { increment: 1 },
-          next_retry_at: isPermanent ? null : getNextRetryAt(packet.attempt_count),
-          last_retried_at: new Date(),
-        },
+        data: stageFailureData('embedding', packet.embedding_attempt_count, classifyPipelineError(err), new Date()) as any,
       });
     }
   }
@@ -142,7 +172,7 @@ export async function requeueStaleFailed(now: Date, limit = 20): Promise<number>
   if (stale.length === 0) return 0;
   const res = await prisma.memoryPacket.updateMany({
     where: { id: { in: stale.map((p) => p.id) }, embedding_status: 'failed' },
-    data: { embedding_status: 'pending', attempt_count: 0, next_retry_at: null, last_retried_at: now },
+    data: { embedding_status: 'pending', embedding_attempt_count: 0, embedding_next_retry_at: null, last_retried_at: now },
   });
   return res.count;
 }
@@ -154,7 +184,10 @@ export async function runL2Processing(batchSize = 50, deadline = Infinity) {
     where: {
       processing_status: 'pending',
       status: 'active',
-      OR: [{ attempt_count: 0 }, { next_retry_at: { lte: now }, attempt_count: { lt: MAX_EMBED_ATTEMPTS } }],
+      OR: [
+        { processing_attempt_count: 0 },
+        { processing_next_retry_at: { lte: now }, processing_attempt_count: { lt: STAGE.processing.max } },
+      ],
     },
     orderBy: [{ priority: 'desc' }, { ingestion_time: 'desc' }],
     take: batchSize,
@@ -166,26 +199,27 @@ export async function runL2Processing(batchSize = 50, deadline = Infinity) {
     if (deadline - Date.now() < L2_MIN_REMAINING_MS) break;
     try {
       await prisma.memoryPacket.update({ where: { id: packet.id }, data: { processing_status: 'processing', locked_at: new Date() } });
-      const result = await ProcessingEngine.processPacket(packet.id);
+      const result = await withDeadline(ProcessingEngine.processPacket(packet.id), deadline, `l2 ${packet.id}`);
       if (result.success) {
-        await prisma.memoryPacket.update({ where: { id: packet.id }, data: { processing_status: 'complete', attempt_count: 0 } });
+        await prisma.memoryPacket.update({
+          where: { id: packet.id },
+          data: { processing_status: 'complete', processing_attempt_count: 0, processing_next_retry_at: null, retry_classification: null },
+        });
         completed += 1;
       } else {
+        // An unsuccessful pass must not stay `processing`: it goes back to the queue with a back-off.
         failed += 1;
+        const cls: ErrorClass = { kind: 'retryable', classification: 'unsuccessful' };
+        await prisma.memoryPacket.update({
+          where: { id: packet.id },
+          data: stageFailureData('processing', packet.processing_attempt_count, cls, new Date()) as any,
+        });
       }
     } catch (err: any) {
       failed += 1;
-      const type = classifyError(err);
-      const isPermanent = type === 'permanent' || packet.attempt_count >= 2;
       await prisma.memoryPacket.update({
         where: { id: packet.id },
-        data: {
-          processing_status: isPermanent ? 'failed' : 'pending',
-          retry_classification: type,
-          attempt_count: { increment: 1 },
-          next_retry_at: isPermanent ? null : getNextRetryAt(packet.attempt_count),
-          last_retried_at: new Date(),
-        },
+        data: stageFailureData('processing', packet.processing_attempt_count, classifyPipelineError(err), new Date()) as any,
       });
     }
   }
@@ -203,7 +237,10 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
       processing_status: 'complete',
       semantic_status: { in: ['pending', 'failed'] },
       status: 'active',
-      OR: [{ attempt_count: 0 }, { next_retry_at: { lte: now }, attempt_count: { lt: 3 } }],
+      OR: [
+        { semantic_attempt_count: 0 },
+        { semantic_next_retry_at: { lte: now }, semantic_attempt_count: { lt: STAGE.semantic.max } },
+      ],
     },
     orderBy: [{ priority: 'desc' }, { ingestion_time: 'desc' }],
     take: batchSize,
@@ -215,25 +252,39 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
     // One semantic pass can use a full LLM chain budget, so only start one with enough time left.
     if (deadline - Date.now() < SEMANTIC_MIN_REMAINING_MS) break;
     try {
-      const result = await SemanticEngine.processSemantic(packet.id, { testRunId: 'PROD' });
+      await prisma.memoryPacket.update({ where: { id: packet.id }, data: { semantic_status: 'processing', locked_at: new Date() } });
+      const result = await withDeadline(SemanticEngine.processSemantic(packet.id, { testRunId: 'PROD' }), deadline, `l25 ${packet.id}`);
+      if (result.success === false) {
+        // An unsuccessful pass is not a completed one. The row stays pending and waits its back-off.
+        failed += 1;
+        const attempts = packet.semantic_attempt_count + 1;
+        await prisma.memoryPacket.update({
+          where: { id: packet.id },
+          data: {
+            semantic_status: 'pending',
+            semantic_attempt_count: attempts,
+            semantic_next_retry_at: stageNextRetryAt(attempts, new Date()),
+            retry_classification: 'unsuccessful',
+            last_retried_at: new Date(),
+          },
+        });
+        continue;
+      }
       await prisma.memoryPacket.update({
         where: { id: packet.id },
-        data: { semantic_status: result.fallback ? 'partial' : 'complete', attempt_count: 0, retry_classification: null },
+        data: {
+          semantic_status: result.fallback ? 'partial' : 'complete',
+          semantic_attempt_count: 0,
+          semantic_next_retry_at: null,
+          retry_classification: null,
+        },
       });
       completed += 1;
     } catch (err: any) {
       failed += 1;
-      const type = classifyError(err);
-      const isPermanent = type === 'permanent' || packet.attempt_count >= 2;
       await prisma.memoryPacket.update({
         where: { id: packet.id },
-        data: {
-          semantic_status: isPermanent ? 'failed' : 'pending',
-          retry_classification: type,
-          attempt_count: { increment: 1 },
-          next_retry_at: isPermanent ? null : getNextRetryAt(packet.attempt_count),
-          last_retried_at: new Date(),
-        },
+        data: stageFailureData('semantic', packet.semantic_attempt_count, classifyPipelineError(err), new Date()) as any,
       });
     }
   }

@@ -93,43 +93,68 @@ const STATUS_STYLE: Record<LayerStatus, { text: string; dot: string }> = {
 };
 
 /** Real per-layer health, probed from the layers' own APIs — no pretend statuses. */
-function useLayerHealth(): { layers: Record<string, LayerStatus>; recheck: () => void } {
+type LayerView = { status: LayerStatus; reason: string };
+
+/** Maps one layer from the health payload: LOCKED / DEGRADED / BROKEN to the console's words. */
+const fromLayer = (l: { status: 'LOCKED' | 'DEGRADED' | 'BROKEN'; reason: string }): LayerView => ({
+  status: l.status === 'LOCKED' ? 'Active' : l.status === 'DEGRADED' ? 'Degraded' : 'Offline',
+  reason: l.reason,
+});
+
+function useLayerHealth(): { layers: Record<string, LayerView>; recheck: () => void } {
   const [attempt, setAttempt] = useState(0);
-  const [layers, setLayers] = useState<Record<string, LayerStatus>>(
-    Object.fromEntries(LAYER_DEFS.map((l) => [l.id, 'Checking'])),
+  const [layers, setLayers] = useState<Record<string, LayerView>>(
+    Object.fromEntries(LAYER_DEFS.map((l) => [l.id, { status: 'Checking', reason: '' }])),
   );
 
   useEffect(() => {
     let cancelled = false;
-    setLayers(Object.fromEntries(LAYER_DEFS.map((l) => [l.id, 'Checking'])));
+    setLayers(Object.fromEntries(LAYER_DEFS.map((l) => [l.id, { status: 'Checking', reason: '' }])));
 
     async function probe() {
-      // L0–L2 live in the ingestion store; one health call covers them.
+      // L0–L2 live in the ingestion store; one health call covers them, and each layer is judged on its own data.
       const ingestionLayers = fetch('/api/health/system')
         .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .then((h) => {
+        .then((h): Record<'L0' | 'L1' | 'L2', LayerView> => {
+          // A degraded response with 0 packets usually means the DB is unreachable.
+          if (h.warning) {
+            const off: LayerView = { status: 'Offline', reason: String(h.warning) };
+            return { L0: off, L1: off, L2: off };
+          }
+          if (h.layers) {
+            return { L0: fromLayer(h.layers.L0), L1: fromLayer(h.layers.L1), L2: fromLayer(h.layers.L2) };
+          }
+          // Older response without per-layer data: one status for all three, no reason.
           const s: LayerStatus =
             h.status === 'LOCKED' ? 'Active' : h.status === 'DEGRADED' ? 'Degraded' : 'Offline';
-          // A degraded response with 0 packets usually means the DB is unreachable.
-          return h.warning ? 'Offline' : s;
+          const v: LayerView = { status: s, reason: '' };
+          return { L0: v, L1: v, L2: v };
         })
-        .catch((e): LayerStatus => (e === 401 ? 'Signed out' : 'Offline'));
+        .catch((e): Record<'L0' | 'L1' | 'L2', LayerView> => {
+          const v: LayerView = { status: e === 401 ? 'Signed out' : 'Offline', reason: '' };
+          return { L0: v, L1: v, L2: v };
+        });
 
       // A 401 means the session ended, not that the layer is down.
-      const ping = (url: string) =>
+      const ping = (url: string, okReason: string): Promise<LayerView> =>
         fetch(url)
-          .then((r): LayerStatus => (r.ok ? 'Active' : r.status === 401 ? 'Signed out' : 'Offline'))
-          .catch((): LayerStatus => 'Offline');
+          .then((r): LayerView =>
+            r.ok
+              ? { status: 'Active', reason: okReason }
+              : r.status === 401
+                ? { status: 'Signed out', reason: 'Session ended.' }
+                : { status: 'Offline', reason: `Responded with ${r.status}.` })
+          .catch((): LayerView => ({ status: 'Offline', reason: 'No response.' }));
 
       const [ingestion, l3, l4, l5] = await Promise.all([
         ingestionLayers,
-        ping('/api/cognitive/history'),
-        ping('/api/persona/profile'),
-        ping('/api/output/history'),
+        ping('/api/cognitive/history', 'Responding.'),
+        ping('/api/persona/profile', 'Responding.'),
+        ping('/api/output/history', 'Responding.'),
       ]);
 
       if (!cancelled) {
-        setLayers({ L0: ingestion, L1: ingestion, L2: ingestion, L3: l3, L4: l4, L5: l5 });
+        setLayers({ ...ingestion, L3: l3, L4: l4, L5: l5 });
       }
     }
 
@@ -169,7 +194,7 @@ function useRecommendations() {
 export default function ConsolePage() {
   const { stats, loading } = useDashboardData();
   const { layers: layerHealth, recheck } = useLayerHealth();
-  const signedOut = Object.values(layerHealth).some((v) => v === 'Signed out');
+  const signedOut = Object.values(layerHealth).some((v) => v.status === 'Signed out');
   const { recs: recommendations, failed: recsFailed, retry: retryRecs } = useRecommendations();
   const syncKey = String(stats.syncStatus).toLowerCase();
   const syncUnknown = syncKey === 'unknown' || syncKey === '—';
@@ -273,8 +298,8 @@ export default function ConsolePage() {
             <SectionTitle id="console-layers">System layers</SectionTitle>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {LAYER_DEFS.map((l) => {
-                const status = layerHealth[l.id] ?? 'Checking';
-                const st = STATUS_STYLE[status];
+                const view = layerHealth[l.id] ?? { status: 'Checking' as LayerStatus, reason: '' };
+                const st = STATUS_STYLE[view.status];
                 return (
                   <li key={l.id}>
                     <Card className="h-full p-4">
@@ -282,8 +307,11 @@ export default function ConsolePage() {
                       <p className="mt-0.5 text-base font-medium text-text-primary">{l.name}</p>
                       <p className={`mt-2 flex items-center gap-2 text-sm font-medium ${st.text}`}>
                         <span className={`h-2 w-2 rounded-full ${st.dot}`} aria-hidden="true" />
-                        {status}
+                        {view.status}
                       </p>
+                      {view.reason ? (
+                        <p className="mt-2 text-sm text-text-secondary">{view.reason}</p>
+                      ) : null}
                     </Card>
                   </li>
                 );
@@ -295,13 +323,13 @@ export default function ConsolePage() {
                   Your session has ended, so some layers could not be checked.{' '}
                   <Link href="/login?next=/console" className="font-medium text-accent-ink underline underline-offset-2">Sign in again</Link>
                 </p>
-              ) : Object.values(layerHealth).some((v) => v === 'Offline') ? (
+              ) : Object.values(layerHealth).some((v) => v.status === 'Offline') ? (
                 <p className="mt-3 px-1 text-sm text-text-secondary">
                   A layer shows offline when its health check fails.
                 </p>
               ) : null}
             </div>
-            {Object.values(layerHealth).some((v) => v === 'Offline' || v === 'Signed out') ? (
+            {Object.values(layerHealth).some((v) => v.status === 'Offline' || v.status === 'Signed out') ? (
               <button
                 type="button"
                 onClick={recheck}

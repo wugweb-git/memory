@@ -24,6 +24,8 @@ export interface RunJobOptions {
   timeoutMs?: number;
   /** Total time budget across the whole chain in ms (default 52000, inside a 60s function limit). */
   budgetMs?: number;
+  /** Absolute deadline (epoch ms). No attempt starts after it, and an attempt is cut at it. Caller-owned. */
+  deadline?: number;
   /** Override fetch (tests). */
   fetchImpl?: typeof fetch;
   /** Override env (tests). */
@@ -113,11 +115,12 @@ export async function runJob(job: JobName, messages: ChatMessage[], opts: RunJob
   const timeoutMs = opts.timeoutMs ?? 18000;
   const budgetMs = opts.budgetMs ?? 52000;
   const chainStart = Date.now();
+  const deadlineLeft = () => (opts.deadline === undefined ? Infinity : opts.deadline - Date.now());
   const attempts: Attempt[] = [];
 
   for (const model of chain) {
     if (opts.signal?.aborted) break;
-    const remaining = budgetMs - (Date.now() - chainStart);
+    const remaining = Math.min(budgetMs - (Date.now() - chainStart), deadlineLeft());
     if (remaining < 3000) break; // not enough time left for a useful attempt
     const started = Date.now();
     const record = (a: Omit<Attempt, 'model' | 'ms'>) =>
@@ -214,12 +217,13 @@ export async function* streamJob(
   const timeoutMs = opts.timeoutMs ?? 18000;
   const budgetMs = opts.budgetMs ?? 52000;
   const chainStart = Date.now();
+  const deadlineLeft = () => (opts.deadline === undefined ? Infinity : opts.deadline - Date.now());
   const attempts: Attempt[] = [];
 
   try {
     for (const model of chain) {
       if (opts.signal?.aborted) break;
-      const remaining = budgetMs - (Date.now() - chainStart);
+      const remaining = Math.min(budgetMs - (Date.now() - chainStart), deadlineLeft());
       if (remaining < 3000) break;
       const started = Date.now();
       const record = (a: Omit<Attempt, 'model' | 'ms'>) =>

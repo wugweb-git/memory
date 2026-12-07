@@ -159,16 +159,17 @@ export async function processEmbedding(packetId: string) {
 
       // A provider outage is not the packet's fault: back off and retry (up to MAX_EMBED_ATTEMPTS)
       // instead of stamping it failed and waiting for the daily requeue.
-      const attempts = (packet?.attempt_count ?? 0) + 1;
+      // Uses the L1 stage counter (embedding_attempt_count), not the shared attempt_count.
+      const attempts = (packet?.embedding_attempt_count ?? 0) + 1;
       if (isTransientEmbedFailure(String(err.message)) && attempts < MAX_EMBED_ATTEMPTS) {
         await prisma.memoryPacket.update({
           where: { id: packetId },
           data: {
             embedding_status: 'pending',
             processing_errors: updatedErrors as any,
-            attempt_count: attempts,
+            embedding_attempt_count: attempts,
             retry_classification: 'transient',
-            next_retry_at: new Date(Date.now() + embedRetryDelayMs(attempts)),
+            embedding_next_retry_at: new Date(Date.now() + embedRetryDelayMs(attempts)),
             last_retried_at: new Date(),
           },
         });
@@ -193,7 +194,7 @@ export async function processEmbedding(packetId: string) {
 }
 
 /**
- * Retrieval: pgvector cosine search (HNSW index `embeddings_embedding_hnsw`) with
+ * Retrieval: pgvector cosine search (HNSW index `embeddings_embedding_hnsw_cosine_idx`) with
  * pre-filtering (type / source / sensitivity, plus public-only visibility), then the
  * top-50 rows are grouped by packet (best chunk score), given a mild recency boost, then
  * re-ranked with MMR for diversity -> top 10. Configurable via RETRIEVAL_MMR (default on),
