@@ -1,16 +1,24 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "framework": "nextjs",
   "cleanUrls": true,
   "trailingSlash": false,
-  "crons": [
-    {
-      "path": "/api/jobs/run",
-      "schedule": "0 3 * * *"
-    },
-    {
+  "schedules": {
+    "memory-pipeline": {
+      "schedule": "*/15 * * * *",
       "path": "/api/jobs/process",
-      "schedule": "30 3 * * *"
+      "requestMethod": "GET"
+    },
+    "publishing-queue": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/jobs/publishing",
+      "requestMethod": "GET"
+    },
+    "daily-jobs": {
+      "schedule": "0 3 * * *",
+      "path": "/api/jobs/run",
+      "requestMethod": "GET"
     }
-  ]
+  }
 }

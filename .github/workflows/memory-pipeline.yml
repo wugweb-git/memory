@@ -1,14 +1,10 @@
 name: Memory pipeline trigger
 
-# Vercel Hobby only allows daily crons, so the sub-daily L1/L2/L2.5 pipeline is
-# triggered from here (free). GitHub schedules are best-effort and can start
-# late, which is fine: /api/jobs/process is safe to run repeatedly.
-# vercel.json keeps a daily run as a fallback. Needs the JOB_SECRET repo secret
+# Manual runs only. The schedules live in Vercel (vercel.json "schedules"):
+# memory-pipeline and publishing-queue every 15 minutes, daily-jobs at 03:00 UTC.
+# Use this workflow to run a step now. Needs the JOB_SECRET repo secret
 # to match the JOB_SECRET value in Vercel production.
 on:
-  schedule:
-    - cron: "*/5 * * * *"
-    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       only_pipeline:
@@ -24,7 +20,6 @@ concurrency:
 
 jobs:
   process:
-    if: github.event.schedule != '17 3 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -39,9 +34,8 @@ jobs:
             "$TARGET_URL/api/jobs/process"
 
   publishing:
-    if: github.event.schedule != '17 3 * * *' && !inputs.only_pipeline
-    # Drains scheduled and queued publishes. Vercel Hobby crons are daily only,
-    # so without this a scheduled post would wait up to a day.
+    if: ${{ !inputs.only_pipeline }}
+    # Drains scheduled and queued publishes.
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -56,10 +50,8 @@ jobs:
             "$TARGET_URL/api/jobs/publishing"
 
   daily-jobs:
-    # Connector sync, retries and persona jobs (/api/jobs/run). Vercel's own cron
-    # only authenticates with CRON_SECRET; calling it here with JOB_SECRET means
-    # these jobs still run daily when CRON_SECRET is not set.
-    if: (github.event_name == 'workflow_dispatch' && !inputs.only_pipeline) || github.event.schedule == '17 3 * * *'
+    # Connector sync, retries and persona jobs (/api/jobs/run).
+    if: ${{ !inputs.only_pipeline }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
