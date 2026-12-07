@@ -100,3 +100,23 @@ describe('decayStep: weekly decay without new evidence', () => {
     assert.equal(decayStep({ confidence: 0.3, daysSinceEvidence: 90, decayStepsApplied: 0 }).delta, 0);
   });
 });
+
+// R8 · the evidence gate can trigger: it measures the source text, not the strength formula.
+import { sourceGateWeight, SOURCE_GATE_CHARS, WEAK_EVIDENCE_FLOOR } from '../../src/lib/persona/confidence.ts';
+
+describe('sourceGateWeight: weak human text is blocked by the 0.4 gate', () => {
+  it('text under 400 characters is below the gate and does not change the persona', () => {
+    assert.equal(SOURCE_GATE_CHARS, 1000);
+    assert.equal(WEAK_EVIDENCE_FLOOR, 0.4);
+    assert.ok(sourceGateWeight(300) < WEAK_EVIDENCE_FLOOR);
+  });
+
+  it('text of 400 characters or more passes the gate', () => {
+    assert.ok(sourceGateWeight(400) >= WEAK_EVIDENCE_FLOOR);
+    assert.ok(sourceGateWeight(2231) >= WEAK_EVIDENCE_FLOOR);
+  });
+
+  it('the weight is capped at 1', () => {
+    assert.equal(sourceGateWeight(50_000), 1);
+  });
+});

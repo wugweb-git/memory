@@ -78,3 +78,14 @@ export function decayStep(input: {
   const delta = next - input.confidence;
   return { steps, next, delta: Math.abs(delta) < 1e-12 ? 0 : delta };
 }
+
+/**
+ * R8 · evidence gate. Weight of the human source text, 0..1: text length / SOURCE_GATE_CHARS,
+ * capped at 1. Below WEAK_EVIDENCE_FLOOR (0.4) the persona is not changed (evolvePersonaField
+ * and the daily job's weak_evidence check). So text under 400 characters is blocked.
+ */
+export const SOURCE_GATE_CHARS = 1000;
+export const WEAK_EVIDENCE_FLOOR = 0.4;
+export function sourceGateWeight(textLength: number): number {
+  return clamp(textLength / SOURCE_GATE_CHARS);
+}
