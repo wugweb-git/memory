@@ -1,5 +1,5 @@
 import { runJob, type ChatMessage, type JobResult, type RunJobOptions } from './openrouter';
-import type { JobName } from './models';
+import { getChain, type JobName } from './models';
 import { BudgetExceededError, checkBudget, type BudgetDecision } from '@/lib/cost/guard';
 import { recordJobUsage, type UsageStore } from '@/lib/cost/tracking';
 
@@ -49,7 +49,9 @@ export async function runJobGuarded(
   opts: RunJobOptions & GuardOptions = {},
 ): Promise<GuardedJobResult> {
   const { store, now, run = runJob, ...runOpts } = opts;
-  const decision = await checkBudget(job, { env: runOpts.env, store, now });
+  // Budget counts attempts: a chain of N models may make up to N requests, so reserve N up front (R6).
+  const attempts = Math.max(1, getChain(job, runOpts.env ?? process.env).length);
+  const decision = await checkBudget(job, { env: runOpts.env, store, now, needed: attempts });
   if (!decision.allowed) {
     return { ok: false, skipped: true, job, decision, message: decision.message ?? `Daily ${job} budget exhausted` };
   }
