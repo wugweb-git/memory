@@ -17,6 +17,7 @@ import Link from "next/link";
 import { ItemActions } from "@/components/native/ItemActions";
 import { ManualPostCard, type ManualPrep } from "./ManualPostCard";
 import { isManualPlatform, manualPostText } from "@/lib/platforms/manual";
+import { describeStyleChange } from "@/lib/output/draft-style";
 
 type Draft = {
   id: string;
@@ -142,6 +143,7 @@ export default function OutputStudioPage() {
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(true);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [styleAdjustments, setStyleAdjustments] = useState<string[]>([]);
 
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [draftsLoading, setDraftsLoading] = useState(true);
@@ -249,7 +251,7 @@ export default function OutputStudioPage() {
     if (!skipGuard && dirty) { guardDraft(() => void generate(true)); return; }
     try {
       setLoading(true); setError(null);
-      const json = await apiRequest<{ output_id?: string; content?: string }>(UI_API.outputGenerate, {
+      const json = await apiRequest<{ output_id?: string; content?: string; style_adjustments?: string[] }>(UI_API.outputGenerate, {
         method: "POST",
         body: { userId, decisionId, sourceContent: content || "Generate output", platform },
         timeoutMs: 30000,
@@ -258,6 +260,7 @@ export default function OutputStudioPage() {
       const next = json?.content ?? content;
       setContent(next);
       if (json?.output_id) setOutputId(json.output_id);
+      setStyleAdjustments(Array.isArray(json?.style_adjustments) ? json.style_adjustments : []);
       setSavedContent(next);
       snapshot(next);
       stamp();
@@ -342,7 +345,7 @@ export default function OutputStudioPage() {
     if (!skipGuard && dirty) { guardDraft(() => openDraft(d, true)); return; }
     setOutputId(d.id); setContent(d.content); setSavedContent(d.content); setPlatform(d.platform);
     if (d.decisionId) setDecisionId(d.decisionId);
-    setVersions([]); setLastSaved(null); setTab("compose");
+    setVersions([]); setLastSaved(null); setStyleAdjustments([]); setTab("compose");
   }
 
   function startEdit(s: ProfileSection, skipGuard = false) {
@@ -567,6 +570,16 @@ export default function OutputStudioPage() {
                         {saveStatus}
                       </span>
                     </div>
+                    {styleAdjustments.length > 0 && (
+                      <div className="rounded-xl border border-border-secondary bg-bg-secondary p-3 text-sm text-text-secondary">
+                        <p className="font-medium text-text-primary">Style adjustments</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                          {styleAdjustments.map((c) => (
+                            <li key={c}>{describeStyleChange(c)}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     <div className="space-y-2 border-t border-border-secondary pt-3">
                       <p className="text-sm text-text-secondary">
                         {outputId
