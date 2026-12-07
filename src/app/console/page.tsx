@@ -11,6 +11,7 @@ import { useDashboardData } from '@/app/hooks/useDashboardData';
 import { UI_API } from '@/lib/api/endpoints';
 import { Card, Skeleton, PageHeader } from '@/components/ui/primitives';
 import { SemanticBlock } from './SemanticBlock';
+import { SignalsBlock } from './SignalsBlock';
 
 /* ── Error boundary ───────────────────────────────────────────── */
 class SectionErrorBoundary extends React.Component<
@@ -258,6 +259,7 @@ export default function ConsolePage() {
           )}
         </section>
 
+        <SignalsBlock />
         <section aria-labelledby="console-stats" className="mb-6">
           <SectionTitle id="console-stats">System snapshot</SectionTitle>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-busy={loading}>

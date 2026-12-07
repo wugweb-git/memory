@@ -58,7 +58,8 @@ test('spotify plays map to a listening item and skip incomplete rows', () => {
 });
 
 test('export and tasks connectors match a source rule (they previously matched none)', () => {
-  const types = (source: string) => extractSignals(packet({ source, content: 'plain text', metadata: {} })).map((s) => s.type);
+  // R6: source-only matches (0.6) are below the floor, so the text carries a creation keyword here.
+  const types = (source: string) => extractSignals(packet({ source, content: 'I published a plain text post', metadata: {} })).map((s) => s.type);
   assert.ok(types('linkedin_export').includes('creation'));
   assert.ok(types('x_export').includes('creation'));
   assert.ok(types('youtube').includes('creation'));
