@@ -21,11 +21,11 @@ import { isVerifiedHuman } from "@/lib/persona/fingerprint";
 import { rebuildPersona } from "@/lib/persona/rebuild";
 import { buildRebuildText } from "@/lib/persona/rebuild-text";
 import { applyWeeklyDecay } from "@/lib/persona/evolution";
-import { sourceGateWeight } from "@/lib/persona/confidence";
+import { sourceGateWeight, WEAK_EVIDENCE_FLOOR } from "@/lib/persona/confidence";
 import { REFRESH_FIELD, REFRESH_REASON, type RefreshOutcome, type RefreshStatus } from "@/lib/persona/refresh-status";
 
 export const MIN_SOURCE_TEXT = 40; // matches rebuild.ts gate
-export const CONFIDENCE_FLOOR = 0.4; // matches evolvePersonaField gate
+export const CONFIDENCE_FLOOR = WEAK_EVIDENCE_FLOOR; // R8: the same gate as evolvePersonaField
 export const MARKER_FIELD = "evidence_marker";
 export const MARKER_PREFIX = "scheduled_evolution:";
 

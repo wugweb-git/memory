@@ -86,6 +86,8 @@ const config: Config = {
         // 44px touch floor and 48px primary-action height (Material 3 / WCAG 2.5.5).
         control: "var(--control-h)",
         "control-lg": "var(--control-h-lg)",
+        row: "var(--list-row-h)",
+        "row-2": "var(--list-row-h-2)",
       },
       minWidth: {
         control: "var(--control-h)",
@@ -107,6 +109,10 @@ const config: Config = {
         lg: "var(--space-lg)",
         xl: "var(--space-xl)",
         "2xl": "var(--space-2xl)",
+        // Density tokens (R12): change with the saved UI density.
+        card: "var(--space-card)",
+        list: "var(--space-list)",
+        stack: "var(--space-stack)",
       },
       fontFamily: {
         sans: ["Inter", "sans-serif"],

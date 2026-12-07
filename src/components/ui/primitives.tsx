@@ -39,7 +39,7 @@ export function Card({ className, elevation = 0, variant = "outlined", interacti
   return (
     <div
       className={cn(
-        "rounded-card p-4",
+        "rounded-card p-card", // density token (R12)
         interactive && "state-layer cursor-pointer",
         cardVariant[variant],
         cardElevation[elevation],
@@ -495,7 +495,7 @@ export function Section({
   const id = React.useId();
   const Heading = (headingLevel === 3 ? "h3" : "h2") as "h2" | "h3";
   return (
-    <section aria-labelledby={id} className={cn("space-y-3", className)}>
+    <section aria-labelledby={id} className={cn("space-y-stack", className)}>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <Heading id={id} className="type-title text-text-primary">
@@ -516,7 +516,7 @@ export function Stack({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 }
 
 /* ── ListGroup and ListRow ────────────────────────────────────────────────
-   Material 3 list: rows 56px (72px with a supporting line), leading icon, trailing slot,
+   Material 3 list: rows 56px (72px with a supporting line; 44 and 56 at compact density), leading icon, trailing slot,
    the whole row is the tap target with a state layer. */
 
 /** Container for ListRow children. Rounded card surface, hairline dividers. */
@@ -578,8 +578,9 @@ export function ListRow({ icon, title, supporting, trailing, selected, href, onC
     </>
   );
   const row = cn(
-    "flex w-full items-center gap-4 px-4 py-2 text-left",
-    supporting ? "min-h-[4.5rem]" : "min-h-14",
+    // Density tokens (R12): padding and height follow the saved UI density; never under 44px.
+    "flex w-full items-center gap-4 px-4 py-list text-left",
+    supporting ? "min-h-row-2" : "min-h-row",
     selected && "bg-accent/10"
   );
   return (

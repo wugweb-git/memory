@@ -9,6 +9,7 @@ import { InstallPrompt } from "./component/InstallPrompt";
 import { ConnectivityToast } from "./component/ConnectivityToast";
 import { Analytics } from "@vercel/analytics/next";
 import { IDENTITY_CONFIG } from "@/config/identity";
+import { DENSITY_BOOT_SCRIPT } from "@/lib/persona/density-client";
 
 const inter = Inter({ 
   subsets: ["latin"],
@@ -91,6 +92,7 @@ export default function RootLayout({
                 try {
                   document.documentElement.setAttribute('data-theme', 'light');
                 } catch (e) {}
+                ${DENSITY_BOOT_SCRIPT}
               })();
             `,
           }}

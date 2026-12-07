@@ -72,6 +72,9 @@ model BehaviorModel {
   @@map("behavior_models")
 }
 
+/// RETIRED (R12, 10-DR4): nothing reads or writes this table. Its brain feedback
+/// traits were copied into behavioral_traits by migration
+/// 20261207120000_trait_store_one_table. Kept until the owner approves the drop.
 model TraitScore {
   id          String   @id @default(uuid())
   userId      String
@@ -130,6 +133,9 @@ model PersonaProfile {
   @@map("persona_profiles")
 }
 
+/// The one trait store (R12, 10-DR4): persona rebuild traits and brain feedback
+/// traits (sourceLayer "brain_feedback": founder_drive, system_thinking, momentum,
+/// alignment_feedback).
 model BehavioralTrait {
   id            String   @id @default(uuid())
   userId        String

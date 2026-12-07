@@ -39,7 +39,7 @@ export function M3Card({
   description?: string;
 }) {
   return (
-    <section className="rounded-panel bg-bg-elevated border border-border-secondary p-4 space-y-4">
+    <section className="rounded-panel bg-bg-elevated border border-border-secondary p-card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="type-title text-text-primary">{title}</h2>

@@ -1,5 +1,9 @@
 import { postgres } from "../db/postgres"
 
+/**
+ * Confidence-weighted trait update in `behavioral_traits`, the one trait store
+ * (R12, 10-DR4; `trait_scores` is retired). Used by the verify_l4 script.
+ */
 export interface TraitUpdate {
   userId: string
   trait: string
@@ -9,48 +13,42 @@ export interface TraitUpdate {
 }
 
 export async function updateTrait(params: TraitUpdate) {
-  const { userId, trait, newScore, newConfidence, sourceId } = params
+  const { userId, trait, newScore, newConfidence } = params
 
-  const existing = await postgres.traitScore.findUnique({
-    where: {
-      userId_trait: { userId, trait }
-    }
+  const existing = await postgres.behavioralTrait.findUnique({
+    where: { userId_traitName: { userId, traitName: trait } },
   })
 
   if (!existing) {
-    return postgres.traitScore.create({
+    return postgres.behavioralTrait.create({
       data: {
         userId,
-        trait,
-        score: newScore,
+        traitName: trait,
+        traitValue: newScore,
         confidence: newConfidence,
-        sourceIds: [sourceId],
-        occurrences: 1
-      }
+        evidenceCount: 1,
+        sourceLayer: "L4",
+      },
     })
   }
 
-  // Weighted Score Update
+  // Weighted score update
   const mergedScore =
-    (existing.score * existing.confidence + newScore * newConfidence) /
+    (existing.traitValue * existing.confidence + newScore * newConfidence) /
     (existing.confidence + newConfidence)
 
-  // Confidence Growth
+  // Confidence growth
   const mergedConfidence = Math.min(
     1.0,
-    (existing.confidence * existing.occurrences + newConfidence) / (existing.occurrences + 1)
+    (existing.confidence * existing.evidenceCount + newConfidence) / (existing.evidenceCount + 1)
   )
 
-  return postgres.traitScore.update({
+  return postgres.behavioralTrait.update({
     where: { id: existing.id },
     data: {
-      score: mergedScore,
+      traitValue: mergedScore,
       confidence: mergedConfidence,
-      occurrences: existing.occurrences + 1,
-      sourceIds: {
-        push: sourceId
-      },
-      updatedAt: new Date()
-    }
+      evidenceCount: existing.evidenceCount + 1,
+    },
   })
 }

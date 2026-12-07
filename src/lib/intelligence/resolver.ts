@@ -63,18 +63,14 @@ export class PersonaResolver {
         where: { userId }
       });
 
-      // Traits are written by two subsystems into two tables: the feedback evolver
-      // writes `trait_scores`, the persona rebuild writes `behavioral_traits`. Read
-      // BOTH and merge (rebuild wins by name) — reading only `trait_scores` meant a
-      // persona rebuild never reached the cognitive prompt (the store looked empty).
-      const [traitScores, behavioral, preferences] = await Promise.all([
-        postgres.traitScore.findMany({ where: { userId } }),
+      // One trait store (R12, 10-DR4): `behavioral_traits` holds both the persona
+      // rebuild traits and the brain feedback traits. `trait_scores` is retired.
+      const [behavioral, preferences] = await Promise.all([
         postgres.behavioralTrait.findMany({ where: { userId }, orderBy: { confidence: "desc" }, take: 24 }),
         postgres.preference.findMany({ where: { userId } }),
       ]);
 
       const traitMap = new Map<string, { trait: string; score: number }>();
-      for (const t of traitScores) traitMap.set(t.trait, { trait: t.trait, score: t.score });
       for (const b of behavioral) traitMap.set(b.traitName, { trait: b.traitName, score: b.traitValue });
       const traits = Array.from(traitMap.values());
 

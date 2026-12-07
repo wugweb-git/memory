@@ -79,6 +79,15 @@
   --space-2xl: 3rem;     /* 48 */
   --space-page: clamp(1.5rem, 4vw, 4rem);
 
+  /* ── Density (R12): the owner's saved UI density, set as data-density on <html>.
+     Comfortable is the default; compact tightens list and card spacing only.
+     Row heights never drop below 44px (touch target). */
+  --space-card: var(--space-md);      /* card padding: 16 */
+  --space-list: var(--space-xs);      /* list row vertical padding: 8 */
+  --space-stack: var(--space-sm);     /* gap between a section heading and its items: 12 */
+  --list-row-h: 3.5rem;               /* 56 */
+  --list-row-h-2: 4.5rem;             /* 72, row with a supporting line */
+
   /* ── Radius: one scale ──────────────────────────────────────────
      Primitives: xs 6 / sm 8 / md 12 / lg 16 / panel 24 / xl 32 / 2xl 40 / full.
      Semantic roles (use these in components):
@@ -151,6 +160,15 @@
    turns body into its own scroll container, which makes phone scrolling stick. */
 html {
   overflow-x: hidden;
+}
+
+/* Compact density: same 4/8 rhythm, one step tighter. */
+:root[data-density="compact"] {
+  --space-card: var(--space-sm);      /* 12 */
+  --space-list: var(--space-2xs);     /* 4 */
+  --space-stack: var(--space-xs);     /* 8 */
+  --list-row-h: 2.75rem;              /* 44, the touch target floor */
+  --list-row-h-2: 3.5rem;             /* 56 */
 }
 
 @layer components {

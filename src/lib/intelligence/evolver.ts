@@ -1,6 +1,7 @@
 import { postgres } from "../db/postgres";
 import { applyConfidenceChange } from "../persona/evolution";
 import { feedbackConfidenceDelta } from "../persona/confidence";
+import { BRAIN_FEEDBACK_SOURCE } from "../persona/trait-store";
 import { applyTraitFeedback, traitForMode } from "./trait-feedback";
 
 /**
@@ -10,10 +11,44 @@ import { applyTraitFeedback, traitForMode } from "./trait-feedback";
  *
  * Feedback on a decision moves:
  *  - the trait for its mode (founder → founder_drive, architect → system_thinking,
- *    operator → momentum), read, changed and written with a 0..1 clamp (trait-feedback.ts);
+ *    operator → momentum), read, changed and written with a 0..1 clamp (trait-feedback.ts)
+ *    in `behavioral_traits`, the one trait store (R12; persona/trait-store.ts);
  *  - persona confidence, on accepted or rejected only (persona/confidence.ts).
  * Ignored feedback changes nothing.
  */
+/** The slice of the Prisma client the trait write needs (injectable for tests). */
+export interface TraitStoreDb {
+  behavioralTrait: {
+    findUnique(args: { where: { userId_traitName: { userId: string; traitName: string } } }): Promise<{ traitValue: number } | null>;
+    upsert(args: {
+      where: { userId_traitName: { userId: string; traitName: string } };
+      update: { traitValue: number; evidenceCount: { increment: number } };
+      create: { userId: string; traitName: string; traitValue: number; evidenceCount: number; sourceLayer: string };
+    }): Promise<unknown>;
+  };
+}
+
+/**
+ * Move the trait for a decision's mode in `behavioral_traits` (R12: the one trait store).
+ * Returns the written trait and value, or null when the mode has no trait.
+ */
+export async function writeModeTraitFeedback(
+  db: TraitStoreDb,
+  input: { userId: string; mode: string; feedbackType: 'accepted' | 'rejected' },
+): Promise<{ traitName: string; traitValue: number } | null> {
+  const traitName = traitForMode(input.mode);
+  if (!traitName) return null;
+  const key = { userId_traitName: { userId: input.userId, traitName } };
+  const existing = await db.behavioralTrait.findUnique({ where: key });
+  const traitValue = applyTraitFeedback({ current: existing?.traitValue ?? null, feedbackType: input.feedbackType });
+  await db.behavioralTrait.upsert({
+    where: key,
+    update: { traitValue, evidenceCount: { increment: 1 } },
+    create: { userId: input.userId, traitName, traitValue, evidenceCount: 1, sourceLayer: BRAIN_FEEDBACK_SOURCE },
+  });
+  return { traitName, traitValue };
+}
+
 export class EvolutionEngine {
 
   /**
@@ -46,18 +81,7 @@ export class EvolutionEngine {
   }
 
   private static async adjustModeTrait(userId: string, mode: string, feedbackType: 'accepted' | 'rejected') {
-    const trait = traitForMode(mode);
-    if (!trait) return;
-
-    const key = { userId_trait: { userId, trait } };
-    const existing = await postgres.traitScore.findUnique({ where: key });
-    const score = applyTraitFeedback({ current: existing?.score ?? null, feedbackType });
-
-    await postgres.traitScore.upsert({
-      where: key,
-      update: { score, occurrences: { increment: 1 } },
-      create: { userId, trait, score, occurrences: 1 },
-    });
+    await writeModeTraitFeedback(postgres, { userId, mode, feedbackType });
   }
 
   private static async reinforceDecisionModel(userId: string, decision: any) {
