@@ -12,6 +12,32 @@ type SignalLike = { timestamp: Date | string; type?: string; source?: string };
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const MIN_PATTERN_SIGNALS = 10;
+/** A peak hour must hold at least this share of packets (uniform over 24 hours is about 4%). */
+export const PEAK_MIN_SHARE = 0.15;
+
+/** Sources that are test fixtures, not the owner's life. Excluded from every pattern (R7, R13). */
+const TEST_SOURCE_PATTERN = /test|rag_race/i;
+
+export function isTestSource(source: string | null | undefined): boolean {
+  return Boolean(source) && TEST_SOURCE_PATTERN.test(String(source));
+}
+
+/**
+ * Start of a pattern window. "all" really is all time (R7: it used to start on today's date in 2020).
+ */
+export function windowStart(windowType: WindowType | string, now: Date = new Date()): Date {
+  if (windowType === '7d') return new Date(now.getTime() - 7 * 86_400_000);
+  if (windowType === '30d') return new Date(now.getTime() - 30 * 86_400_000);
+  return new Date(0);
+}
+
+/**
+ * R7: each packet counts once, through its primary signal (the first kept one), and test-named
+ * sources are dropped. Rows without a primary flag are dropped rather than counted several times.
+ */
+export function countablePackets<T extends { source?: string | null; metadata?: any }>(signals: T[]): T[] {
+  return signals.filter((s) => !isTestSource(s.source) && (s.metadata as any)?.is_primary === true);
+}
 
 function topEntry(counts: Record<string, number>): [string, number] | null {
   // Deterministic: highest count, ties broken alphabetically.
@@ -23,13 +49,14 @@ function topEntry(counts: Record<string, number>): [string, number] | null {
  * Pure pattern detection over a window of signals (UTC-based, deterministic).
  * Emits peak_activity_time, weekday_rhythm, source_concentration and
  * dominant_signal_type when each clears its own dispersion/support threshold.
+ * Callers pass one row per packet (see countablePackets).
  */
 export function computePatterns(signals: SignalLike[]): DetectedPattern[] {
   const total = signals.length;
   if (total < MIN_PATTERN_SIGNALS) return [];
   const out: DetectedPattern[] = [];
 
-  // Peak activity hour (needs >=3 distinct hours so one burst is not a "pattern").
+  // Peak activity hour (needs >=3 distinct hours and a top hour holding a real share).
   const hourCounts: Record<string, number> = {};
   signals.forEach((s) => {
     const h = String(new Date(s.timestamp).getUTCHours());
@@ -38,12 +65,15 @@ export function computePatterns(signals: SignalLike[]): DetectedPattern[] {
   const hourKeys = Object.keys(hourCounts);
   if (hourKeys.length >= 3) {
     const peak = topEntry(hourCounts)!;
-    out.push({
-      type: 'peak_activity_time',
-      confidence: 0.8,
-      consistency_score: Math.min(1.0, hourKeys.length / 12),
-      metadata: { hour: Number(peak[0]), count: peak[1], share: peak[1] / total, timezone: 'UTC' },
-    });
+    const share = peak[1] / total;
+    if (share >= PEAK_MIN_SHARE) {
+      out.push({
+        type: 'peak_activity_time',
+        confidence: 0.8,
+        consistency_score: Math.min(1.0, hourKeys.length / 12),
+        metadata: { hour: Number(peak[0]), count: peak[1], share, timezone: 'UTC' },
+      });
+    }
   }
 
   // Weekday rhythm: a weekday carrying clearly more than the uniform 1/7 share.
@@ -118,6 +148,7 @@ export interface PatternInsight {
 
 /**
  * Rule-based, purely descriptive sentence for a detected pattern (L2: no advice, no LLM).
+ * Counts are over packets (one primary signal each), not over raw signal rows.
  */
 export function describePattern(p: { type: string; window_type: string; confidence: number; signal_count: number; metadata: any }): PatternInsight | null {
   const m = p.metadata || {};
@@ -125,16 +156,16 @@ export function describePattern(p: { type: string; window_type: string; confiden
   let text: string | null = null;
   switch (p.type) {
     case 'peak_activity_time':
-      text = `Activity peaks around ${hourLabel(Number(m.hour))} over ${w} (${m.count} of ${p.signal_count} signals).`;
+      text = `Activity peaks around ${hourLabel(Number(m.hour))} over ${w} (${m.count} of ${p.signal_count} packets).`;
       break;
     case 'weekday_rhythm':
-      text = `${m.weekday_name || 'One weekday'} is the busiest day over ${w}, carrying ${pct(Number(m.share) || 0)} of signals.`;
+      text = `${m.weekday_name || 'One weekday'} is the busiest day over ${w}, carrying ${pct(Number(m.share) || 0)} of packets.`;
       break;
     case 'source_concentration':
-      text = `${pct(Number(m.share) || 0)} of signals over ${w} come from ${m.source} (${m.distinct_sources} sources in total).`;
+      text = `${pct(Number(m.share) || 0)} of packets over ${w} come from ${m.source} (${m.distinct_sources} sources in total).`;
       break;
     case 'dominant_signal_type':
-      text = `${String(m.signal_type).replace(/_/g, ' ')} makes up ${pct(Number(m.share) || 0)} of signals over ${w}.`;
+      text = `${String(m.signal_type).replace(/_/g, ' ')} makes up ${pct(Number(m.share) || 0)} of packets over ${w}.`;
       break;
   }
   return text ? { type: p.type, window_type: p.window_type, text, confidence: p.confidence } : null;
@@ -156,6 +187,67 @@ export function buildPatternInsights(
     );
 }
 
+/** One entry the brain (or any reader) can use as-is. Shape is stable; the brain wiring is Module 5's. */
+export interface PatternBriefItem {
+  type: string;
+  window_type: string;
+  text: string;
+  confidence: number;
+  signal_count: number;
+}
+
+/**
+ * R11 (data side): the strongest pattern sentences for one window, most confident first.
+ * Pure, so it can be tested and reused by a reader without a database.
+ */
+export function patternBriefing(
+  patterns: Array<{ type: string; window_type: string; confidence: number; signal_count: number; metadata: any }>,
+  opts: { window?: WindowType | string; limit?: number } = {},
+): PatternBriefItem[] {
+  const window = opts.window ?? '7d';
+  const limit = Math.max(0, opts.limit ?? 3);
+  return patterns
+    .filter((p) => p.window_type === window)
+    .map((p) => ({ p, insight: describePattern(p) }))
+    .filter((x): x is { p: (typeof patterns)[number]; insight: PatternInsight } => x.insight !== null)
+    .sort((a, b) => b.p.confidence - a.p.confidence || a.p.type.localeCompare(b.p.type))
+    .slice(0, limit)
+    .map(({ p, insight }) => ({
+      type: p.type,
+      window_type: p.window_type,
+      text: insight.text,
+      confidence: p.confidence,
+      signal_count: p.signal_count,
+    }));
+}
+
+/** Reads stored patterns for the brain or a screen. Read-only. */
+export async function loadPatternBriefing(testRunId = 'PROD', window: WindowType | string = '7d', limit = 3): Promise<PatternBriefItem[]> {
+  const rows = await prisma.pattern.findMany({
+    where: { test_run_id: testRunId, window_type: String(window), processing_state: 'complete' },
+    orderBy: { last_detected: 'desc' },
+  });
+  return patternBriefing(
+    rows.map((r) => ({ type: r.type, window_type: r.window_type, confidence: r.confidence, signal_count: r.signal_count, metadata: r.metadata as any })),
+    { window, limit },
+  );
+}
+
+/**
+ * Relative strength of one signal: absolute intensity × weight × time decay, over the 30-day baseline,
+ * clamped to 0.05..1. Pure; used by the scoring pass and by tests.
+ */
+export function relativeStrength(
+  signal: { intensity_absolute: number; timestamp: Date | string; metadata: any },
+  baseline: number,
+  now: Date = new Date(),
+): { relative: number; decay: number } {
+  const daysSince = (now.getTime() - new Date(signal.timestamp).getTime()) / (1000 * 60 * 60 * 24);
+  const decay = Math.max(0.1, 1 - daysSince / 30);
+  const baseWeight = (signal.metadata as any)?.signal_weight || 1.0;
+  const relative = Math.max(0.05, Math.min(1.0, (signal.intensity_absolute * baseWeight * decay) / baseline));
+  return { relative, decay };
+}
 
 export class IntelligenceEngine {
   /**
@@ -189,17 +281,9 @@ export class IntelligenceEngine {
     // cooperatively at the deadline (withDeadline can reject the caller but cannot cancel this loop).
     const updates: Array<{ id: string; relative: number; decay: number; metadata: any }> = [];
     for (const signal of recentSignals) {
-      // 2. Time Decay Logic
-      const daysSince = (now.getTime() - new Date(signal.timestamp).getTime()) / (1000 * 60 * 60 * 24);
-      const timeDecay = Math.max(0.1, 1 - (daysSince / 30));
-
-      const baseWeight = (signal.metadata as any)?.signal_weight || 1.0;
-      const effectiveWeight = baseWeight * timeDecay;
-
-      // 3. Normalization
-      const relative = Math.max(0.05, Math.min(1.0, (signal.intensity_absolute * effectiveWeight) / baseline));
+      const { relative, decay } = relativeStrength(signal, baseline, now);
       if (Math.abs((signal.intensity_relative ?? 0) - relative) < 0.005) continue;
-      updates.push({ id: signal.id, relative, decay: timeDecay, metadata: signal.metadata });
+      updates.push({ id: signal.id, relative, decay, metadata: signal.metadata });
     }
 
     const BATCH = 25;
@@ -220,7 +304,7 @@ export class IntelligenceEngine {
   }
 
   /**
-   * Detects behavioral trends (patterns) across 7d, 30d, and all-time windows.
+   * Detects behavioural trends (patterns) across 7d, 30d, and all-time windows.
    * Pure detection lives in computePatterns(); this persists one row per
    * (type, window, test_run_id) with a descriptive insight attached.
    */
@@ -229,18 +313,12 @@ export class IntelligenceEngine {
     const now = new Date();
 
     for (const windowType of windows) {
-      const gte = new Date();
-      if (windowType === '7d') gte.setDate(gte.getDate() - 7);
-      else if (windowType === '30d') gte.setDate(gte.getDate() - 30);
-      else gte.setFullYear(2020); // Beginning of time
-
-      const signals = await prisma.signal.findMany({
-        where: { timestamp: { gte }, test_run_id: testRunId },
-        select: { timestamp: true, type: true, source: true },
-        // Bound the 'all' window: newest 20k signals is ample for rhythm/concentration patterns.
-        orderBy: { timestamp: 'desc' },
-        take: 20_000,
+      const rows = await prisma.signal.findMany({
+        where: { timestamp: { gte: windowStart(windowType, now) }, test_run_id: testRunId },
+        select: { timestamp: true, type: true, source: true, metadata: true },
       });
+      // R7: one row per packet (its primary signal), test-named sources excluded.
+      const signals = countablePackets(rows as Array<{ timestamp: Date; type: string; source: string; metadata: any }>);
 
       const detected = computePatterns(signals);
       for (const p of detected) {
@@ -253,13 +331,13 @@ export class IntelligenceEngine {
         });
         // No unique key on (type, window_type, test_run_id), so a concurrent run can leave
         // duplicates; keep the newest and delete the rest (self-heals on the next run).
-        const rows = await prisma.pattern.findMany({
+        const existingRows = await prisma.pattern.findMany({
           where: { type: p.type, window_type: windowType, test_run_id: testRunId },
           orderBy: { last_detected: 'desc' },
         });
-        const existing = rows[0];
-        if (rows.length > 1) {
-          await prisma.pattern.deleteMany({ where: { id: { in: rows.slice(1).map((r) => r.id) } } });
+        const existing = existingRows[0];
+        if (existingRows.length > 1) {
+          await prisma.pattern.deleteMany({ where: { id: { in: existingRows.slice(1).map((r) => r.id) } } });
         }
         const data = {
           type: p.type,

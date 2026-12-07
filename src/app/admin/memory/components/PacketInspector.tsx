@@ -112,7 +112,10 @@ export default function PacketInspector({ packetId, onClose }: PacketInspectorPr
 
   if (!packetId) return null;
 
-  const signals: any[] = Array.isArray(data?.signals) ? data.signals : [];
+  // R13: show only the signals of this packet's own test run, so test fixtures never mix into a live packet.
+  const packetRun = data?.packet?.test_run_id ?? 'PROD';
+  const signals: any[] = (Array.isArray(data?.signals) ? data.signals : [])
+    .filter((s: any) => (s.test_run_id ?? 'PROD') === packetRun);
   const avgIntensity = signals.length > 0
     ? signals.reduce((acc: number, s: any) => acc + (Number(s.intensity_absolute) || 0), 0) / signals.length
     : 0;

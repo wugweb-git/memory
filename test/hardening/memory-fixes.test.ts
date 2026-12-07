@@ -11,7 +11,8 @@ const types = (p: any) => extractSignals(p).map((s) => s.type);
 
 test('signals: creation, health, finance, consumption rules', () => {
   assert.ok(types(pkt({ content: 'I published and shipped the new design today' })).includes('creation'));
-  assert.ok(types(pkt({ content: 'Morning workout and a long run, slept well' })).includes('health'));
+  // R12: content-only health needs two distinct keywords (bare "run" was dropped as ambiguous).
+  assert.ok(types(pkt({ content: 'Morning workout at the gym, then a good sleep' })).includes('health'));
   assert.ok(types(pkt({ content: 'Paid the invoice, $1200 budget approved' })).includes('finance'));
   assert.ok(types(pkt({ content: 'Watched an episode of a podcast' })).includes('consumption'));
   assert.deepEqual(types(pkt()), []);

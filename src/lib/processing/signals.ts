@@ -3,6 +3,12 @@ import crypto from 'crypto';
 
 const RULE_VERSION = 1;
 
+/** Signals below this confidence are removed before the per-packet cut (R6: the floor is real). */
+export const MIN_SIGNAL_CONFIDENCE = 0.65;
+/** At most this many signals are kept per packet, best confidence first. */
+export const MAX_SIGNALS_PER_PACKET = 4;
+
+/** Tie-break only: when two signals have the same confidence, the earlier type wins. */
 const SIGNAL_HIERARCHY: Record<SignalType, number> = {
   work_activity: 1,
   creation: 2,
@@ -30,27 +36,39 @@ interface KeywordRule {
   pattern: RegExp;
   /** Sources that imply the signal even without a keyword hit. */
   sources?: string[];
+  /** Distinct text matches needed when the content alone is the evidence (default 1). */
+  minTextMatches?: number;
+  /** Currency amounts count as one match, however many there are. */
+  amount?: boolean;
 }
 
+/** Any currency amount, e.g. "$5", "€ 20". Counted once per packet. */
+const AMOUNT_PATTERN = /[$€£₹]\s?\d/;
+
+// Keyword lists are deliberately narrow (R12): ambiguous words such as bare "run", "steps",
+// "bank", "rent", "built" and "created" are left out because they match ordinary prose.
 const KEYWORD_RULES: KeywordRule[] = [
   {
     type: 'creation',
     category: 'authoring',
-    pattern: /\b(published|wrote|drafted|drafting|designed|built|shipped|launched|released|composed|recorded|created|prototype)\b/gi,
+    pattern: /\b(published|wrote|drafted|drafting|designed|shipped|launched|released|composed|recorded|prototype)\b/gi,
     // youtube: the connector ingests the owner's own uploads (creation, not consumption).
     sources: ['notion', 'blog', 'medium', 'substack', 'linkedin', 'linkedin_export', 'x', 'x_export', 'twitter', 'youtube'],
   },
   {
     type: 'health',
     category: 'wellbeing',
-    pattern: /\b(workout|exercise|gym|run(?:ning)?|jog(?:ging)?|steps|sleep|meditat\w*|diet|calories|doctor|therapy|hydrat\w*|yoga|heart rate|blood pressure)\b/gi,
+    pattern: /\b(workout|exercise|gym|running|jogging|sleep|meditat\w*|diet|calories|doctor|therapy|hydrat\w*|yoga|heart rate|blood pressure)\b/gi,
     sources: ['health', 'fitbit', 'apple_health', 'strava'],
+    minTextMatches: 2,
   },
   {
     type: 'finance',
     category: 'money',
-    pattern: /\b(invoice|payment|paid|salary|budget|expense|revenue|invest\w*|subscription|refund|receipt|tax(?:es)?|bank|mortgage|rent)\b|[$\u20ac\u00a3\u20b9]\s?\d/gi,
+    pattern: /\b(invoice|payment|paid|salary|budget|expense|revenue|invest\w*|subscription|refund|receipt|taxes?|mortgage)\b/gi,
     sources: ['bank', 'stripe', 'plaid'],
+    minTextMatches: 2,
+    amount: true,
   },
   {
     type: 'consumption',
@@ -59,6 +77,13 @@ const KEYWORD_RULES: KeywordRule[] = [
     sources: ['rss', 'spotify', 'pocket', 'readwise'],
   },
 ];
+
+/** Distinct, lower-cased keyword hits in the text. Amounts collapse into one "amount" hit. */
+function keywordHits(rule: KeywordRule, haystack: string): string[] {
+  const hits = [...haystack.matchAll(rule.pattern)].map((m) => m[0].toLowerCase());
+  if (rule.amount && AMOUNT_PATTERN.test(haystack)) hits.push('amount');
+  return [...new Set(hits)];
+}
 
 /**
  * Extracts descriptive signals from a MemoryPacket.
@@ -142,12 +167,14 @@ export function extractSignals(packet: MemoryPacket): Signal[] {
   const subject = String((packet.metadata as any)?.subject || '');
   const haystack = `${subject}\n${contentStr}`;
   for (const rule of KEYWORD_RULES) {
-    const hits = haystack.match(rule.pattern);
+    const hits = keywordHits(rule, haystack);
     const sourceMatch = rule.sources?.includes(source) ?? false;
-    if (!hits && !sourceMatch) continue;
-    const distinct = hits ? new Set(hits.map((h) => h.toLowerCase())).size : 0;
+    const textMatch = hits.length >= (rule.minTextMatches ?? 1);
+    if (!textMatch && !sourceMatch) continue;
+    const useText = textMatch;
+    const distinct = useText ? hits.length : 0;
     // Source-only matches are weaker than text matches; more distinct keywords -> higher confidence.
-    const confidence = Math.min(0.9, (hits ? 0.62 : 0.6) + Math.min(distinct, 3) * 0.08);
+    const confidence = useText ? Math.min(0.9, 0.62 + Math.min(distinct, 3) * 0.08) : 0.6;
     detected.push({
       packet_id: packetId,
       type: rule.type,
@@ -158,47 +185,44 @@ export function extractSignals(packet: MemoryPacket): Signal[] {
       source_trust: packet.confidence,
       timestamp: packet.event_time,
       metadata: {
-        extraction_rule: hits ? `${rule.type}_keyword_match` : `${rule.type}_source_match`,
+        extraction_rule: useText ? `${rule.type}_keyword_match` : `${rule.type}_source_match`,
         rule_version: RULE_VERSION,
-        matched: hits ? [...new Set(hits.map((h) => h.toLowerCase()))].slice(0, 5) : []
+        matched: useText ? hits.slice(0, 5) : []
       }
     });
   }
 
-  // Deduplication & Selection
-  const typeMap: Record<string, Partial<Signal>> = {};
-  detected.forEach(s => {
-    if (s.type && (!typeMap[s.type] || (s.confidence || 0) > (typeMap[s.type].confidence || 0))) {
-      typeMap[s.type] = s;
-    }
+  // One signal per type: the highest confidence wins.
+  const bestByType = new Map<string, Partial<Signal>>();
+  for (const s of detected) {
+    if (!s.type) continue;
+    const cur = bestByType.get(s.type);
+    if (!cur || (s.confidence || 0) > (cur.confidence || 0)) bestByType.set(s.type, s);
+  }
+
+  // R6: the floor removes rows first; then the cut keeps the strongest signals by confidence.
+  // (The old order cut by type first, so a communication signal could be dropped while a weaker one stayed.)
+  const kept = [...bestByType.values()]
+    .filter((s) => (s.confidence || 0) >= MIN_SIGNAL_CONFIDENCE)
+    .sort((a, b) => {
+      const dc = (b.confidence || 0) - (a.confidence || 0);
+      if (dc !== 0) return dc;
+      return (SIGNAL_HIERARCHY[a.type as SignalType] || 99) - (SIGNAL_HIERARCHY[b.type as SignalType] || 99);
+    })
+    .slice(0, MAX_SIGNALS_PER_PACKET);
+
+  return kept.map((sig, idx) => {
+    const type = sig.type as SignalType;
+    return {
+      ...sig,
+      intensity_relative: sig.intensity_absolute || 0.5, // Initial normalization
+      signal_hash: generateSignalHash(packetId, type, RULE_VERSION, testRunId),
+      timestamp: packet.event_time, // FLATTENED
+      metadata: {
+        ...sig.metadata,
+        is_primary: idx === 0,
+        signal_weight: idx === 0 ? 1.0 : 0.5
+      }
+    } as Signal;
   });
-
-  const uniqueSignals = Object.values(typeMap);
-
-  // Sorting by hierarchy and confidence
-  uniqueSignals.sort((a, b) => {
-    const pA = SIGNAL_HIERARCHY[a.type as SignalType] || 99;
-    const pB = SIGNAL_HIERARCHY[b.type as SignalType] || 99;
-    if (pA !== pB) return pA - pB;
-    return (b.confidence || 0) - (a.confidence || 0);
-  });
-
-  // Final mapping and validation
-  return uniqueSignals
-    .slice(0, 4) // Max 4 diverse signals per packet (8 types now extractable)
-    .filter(s => (s.confidence || 0) >= 0.6) // Discard low confidence
-    .map((sig, idx) => {
-      const type = sig.type as SignalType;
-      return {
-        ...sig,
-        intensity_relative: sig.intensity_absolute || 0.5, // Initial normalization
-        signal_hash: generateSignalHash(packetId, type, RULE_VERSION, testRunId),
-        timestamp: packet.event_time, // FLATTENED
-        metadata: {
-          ...sig.metadata,
-          is_primary: idx === 0,
-          signal_weight: idx === 0 ? 1.0 : 0.5
-        }
-      } as Signal;
-    });
 }
