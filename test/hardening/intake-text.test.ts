@@ -145,3 +145,20 @@ test('backfill dry run reports counts and writes nothing', async () => {
   assert.equal(report.counts.expiry_backfilled, 1);
   assert.deepEqual(writes, [], 'dry run must not write');
 });
+
+test('backfill empty-packet query has no NOT on a missing JSON key (NULL drops every row)', async () => {
+  let emptyWhere: any = null;
+  const db: any = {
+    memoryPacket: {
+      findMany: async (args: any) => {
+        if (args.where?.content) emptyWhere = args.where;
+        return [];
+      },
+    },
+    blobItem: { findMany: async () => [] },
+  };
+  await runIntakeBackfill({ apply: false, db });
+  assert.ok(emptyWhere, 'empty-packet query ran');
+  assert.equal(emptyWhere.NOT, undefined);
+  assert.deepEqual(emptyWhere.content, { equals: { description: '' } });
+});

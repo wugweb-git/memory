@@ -16,6 +16,8 @@ import { normalize, packetText } from './normalization';
 import { intakeRawFor, expiresAtFor } from '../blobLayer';
 
 export const BACKFILL_BATCH_LIMIT = 100;
+/** The exact content the pre-fix normaliser wrote for GitHub and feed items. */
+export const EMPTY_PACKET_CONTENT = { description: '' } as const;
 const OWNER_ID = 'owner';
 
 export interface BackfillCounts {
@@ -74,14 +76,16 @@ export async function runIntakeBackfill(opts: {
     counts.accepted_to_active++;
   }
 
-  // 2. Empty packets, rebuilt from their buffer items. Rows already marked as skipped are left alone.
+  // 2. Empty packets, rebuilt from their buffer items.
+  // Match the exact `{"description":""}` object. Skipped rows get a `backfill_skipped` key in their
+  // content, so they no longer match and later calls move past them. (A `NOT metadata.path = true`
+  // filter excluded every row: the missing key compares as NULL, and NOT NULL is still NULL.)
   const emptyTake = budget;
   const empties: Array<{ id: string; content: any; metadata: any; sensitivity: string }> = emptyTake > 0
     ? await db.memoryPacket.findMany({
         where: {
           status: { not: 'rejected' },
-          content: { path: ['description'], equals: '' },
-          NOT: { metadata: { path: ['backfill_skipped'], equals: true } },
+          content: { equals: EMPTY_PACKET_CONTENT },
         },
         take: emptyTake,
         select: { id: true, content: true, metadata: true, sensitivity: true },
@@ -105,7 +109,7 @@ export async function runIntakeBackfill(opts: {
       if (apply) {
         await db.memoryPacket.update({
           where: { id: p.id },
-          data: { metadata: { ...(p.metadata ?? {}), backfill_skipped: true, backfill_reason: blob ? 'NO_TEXT_IN_BUFFER_ITEM' : 'NO_BUFFER_ITEM' } },
+          data: { content: { description: '', backfill_skipped: true }, metadata: { ...(p.metadata ?? {}), backfill_skipped: true, backfill_reason: blob ? 'NO_TEXT_IN_BUFFER_ITEM' : 'NO_BUFFER_ITEM' } },
         });
       }
       continue;
