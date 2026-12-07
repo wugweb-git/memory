@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/security/auth';
 import { postgres as prisma } from '@/lib/db/postgres';
 import { loadMemoryStats } from '@/lib/stats/memory-stats';
+import { storageCapBytes, storageSummary } from '@/lib/stats/storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,22 +13,24 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const test_run_id = searchParams.get('test_run_id') || 'PROD';
 
-    const [packets, retries, sources, activity, documents, shared] = await Promise.all([
+    const [packets, retries, sources, activity, documents, shared, sizeRows] = await Promise.all([
       prisma.memoryPacket.findMany({ where: { status: { not: 'rejected' }, test_run_id } }),
       prisma.packetRetryQueue.findMany({ where: { test_run_id } }),
       prisma.source.findMany({}),
       prisma.activityStream.findMany({ where: { test_run_id }, orderBy: { timestamp: 'desc' }, take: 50 }),
       prisma.document.findMany({ where: { test_run_id }, take: 100 }),
       loadMemoryStats(test_run_id),
+      // Bytes are measured in the database, not by serialising every packet into memory (M2 R15).
+      prisma.$queryRaw<Array<{ bytes: bigint | number | null }>>`
+        SELECT COALESCE(SUM(octet_length(content::text)), 0) AS bytes
+        FROM memory_packets
+        WHERE status <> 'rejected' AND test_run_id = ${test_run_id}`,
     ]);
 
     const holdPackets = packets.filter((p: any) => p.processing_status === 'pending');
     const failedPackets = packets.filter((p: any) => p.processing_status === 'failed' || p.status === 'archived');
 
-    const usedBytes = packets.reduce((acc: number, p: any) => 
-      acc + (typeof p.content === 'string' ? p.content.length : JSON.stringify(p.content).length), 0);
-    const totalBytes = 250 * 1024 * 1024;
-    const usagePercent = Math.min(100, (usedBytes / totalBytes) * 100);
+    const storage = storageSummary(Number(sizeRows[0]?.bytes ?? 0), storageCapBytes());
 
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const recentPacketCount = packets.filter(
@@ -56,15 +59,7 @@ export async function GET(req: NextRequest) {
         growth_rate_per_day: recentPacketCount,
         ingestion_logs: ingestionLogs,
       },
-      storage: {
-        used_bytes: usedBytes,
-        total_bytes: totalBytes,
-        remaining_bytes: totalBytes - usedBytes,
-        usage_percent: Number(usagePercent.toFixed(2)),
-        ingestion_blocked: usagePercent >= 95,
-        ingestion_restricted: usagePercent >= 85,
-        alerts: []
-      },
+      storage,
       sources,
       activity,
       documents,
@@ -76,7 +71,8 @@ export async function GET(req: NextRequest) {
       }
     });
   } catch (error: any) {
+    // Log the detail; the client gets a safe message only (no SQL or connection text).
     console.error('Monitor API Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'The memory monitor could not load. Try again.' }, { status: 500 });
   }
 }

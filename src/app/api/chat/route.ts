@@ -7,10 +7,11 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { NextResponse } from 'next/server';
 import { aiErrorResponse } from '@/lib/ai/error-messages';
 import { chatLegacyFallbackEnabled } from '@/lib/ai/legacy-fallback';
-import { BudgetExceededError, checkBudget } from '@/lib/cost/guard';
+import { BudgetExceededError } from '@/lib/cost/guard';
+import { checkAskBudget } from '@/lib/cost/visitor-share';
 import { recordJobUsage } from '@/lib/cost/tracking';
 import { retrieve } from '@/lib/memory/rag';
-import { chatRetrievalFilters, emptyContextText } from '@/lib/memory/visibility';
+import { buildChatContext, chatMinMatchScore, chatRetrievalFilters, emptyContextText, searchUnavailableContextText } from '@/lib/memory/visibility';
 import { isAdminRequest } from '@/lib/security/auth';
 import { loadStyleHints } from '@/lib/persona/styleHintsLoader';
 import { checkRateLimit } from '@/lib/security/rate-limit';
@@ -106,17 +107,19 @@ export async function POST(req: Request) {
     void searchMode;
     let context = '';
     let sourcesHeader: string | null = null;
+    let searchFailed = false;
     try {
       const retrieved = await retrieve(question, chatRetrievalFilters(admin));
       const packets = Array.isArray(retrieved) ? retrieved : [];
-      context = packets
-        .map((p: any) => (Array.isArray(p.context) ? p.context.join('\n') : ''))
-        .filter(Boolean)
-        .join('\n\n');
+      // Only matches at or above the minimum score ground the answer (M2 R6).
+      const built = buildChatContext(packets as any[], chatMinMatchScore());
+      context = built.context;
       // Visitor answers only: cite the same public-only hits that fed the prompt.
       // No hits -> no header (never invent sources). Owner console gets none.
-      if (!admin && context) sourcesHeader = buildSourcesHeader(buildAskSources(packets));
+      if (!admin && context) sourcesHeader = buildSourcesHeader(buildAskSources(built.kept as any[]));
     } catch (retrievalErr) {
+      // A failed search is not "no notes": the model is told search is unavailable.
+      searchFailed = true;
       console.warn('[Chat] retrieval unavailable, answering without memory context:', retrievalErr);
     }
 
@@ -125,7 +128,8 @@ export async function POST(req: Request) {
 
     const sourceHeaders: Record<string, string> = sourcesHeader ? { [ASK_SOURCES_HEADER]: sourcesHeader } : {};
 
-    const systemText = `${SYSTEM_PROMPT}\n\nContext nodes:\n${context || emptyContextText(admin)}${styleHints ? `\n\n${styleHints}` : ''}`;
+    const noContext = searchFailed ? searchUnavailableContextText() : emptyContextText(admin);
+    const systemText = `${SYSTEM_PROMPT}\n\nContext nodes:\n${context || noContext}${styleHints ? `\n\n${styleHints}` : ''}`;
 
     // Per-job routing: OPENROUTER_API_KEY set -> `ask` chain (free models, fallback
     // on 429/5xx). Streamed token by token.
@@ -151,13 +155,13 @@ export async function POST(req: Request) {
       // whole-chain failure (before any token) can still fall back to the old provider,
       // and so X-Model is only set when it is known before streaming starts.
       let model: string | undefined;
-      // Daily budget guard: /ask is interactive, so only its own limit can block it (never background jobs).
-      const budget = await checkBudget('ask');
+      // Daily budget guard: visitors get their own share of the ask budget, the owner keeps the rest (M2 R7).
+      const budget = await checkAskBudget(admin ? 'owner' : 'visitor');
       if (!budget.allowed) throw new BudgetExceededError(budget);
       const iterator = streamJob('ask', chat, {
         temperature,
         onModel: (m) => (model = m),
-        onAttempts: (attempts) => { void recordJobUsage('ask', attempts).catch(() => {}); },
+        onAttempts: (attempts) => { void recordJobUsage('ask', attempts, undefined, undefined, { visitor: !admin }).catch(() => {}); },
       })[Symbol.asyncIterator]();
       const first = await iterator.next();
       if (first.done) throw new Error('OPENROUTER_EMPTY_STREAM');

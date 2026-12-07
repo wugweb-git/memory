@@ -45,7 +45,7 @@ export function jobLimits(env: NodeJS.ProcessEnv = process.env): Record<JobName,
   return out;
 }
 
-export type BudgetReason = 'job_limit' | 'reserved_for_interactive' | 'store_unavailable';
+export type BudgetReason = 'job_limit' | 'reserved_for_interactive' | 'store_unavailable' | 'visitor_share' | 'reserved_for_owner';
 
 export interface BudgetDecision {
   allowed: boolean;

@@ -11,7 +11,13 @@ import type { JobName } from "@/lib/ai/models";
 export const DEFAULT_FREE_DAILY_CAP = 50;
 
 export interface JobUsage { requests: number; ok: number; failed: number; byModel: Record<string, number> }
-export type DayUsage = Partial<Record<JobName, JobUsage>>;
+/**
+ * Visitor (/ask from the public) share of the ask budget. It is a bookkeeping bucket inside the
+ * same day record: it counts toward ask's total, but is never summed again as a job.
+ */
+export const VISITOR_ASK_KEY = 'visitor_ask' as const;
+export type DayKey = JobName | typeof VISITOR_ASK_KEY;
+export type DayUsage = Partial<Record<DayKey, JobUsage>>;
 export interface AttemptLike { model: string; ok: boolean }
 
 export const usageKey = (d: Date = new Date()) => `cost:usage:${d.toISOString().slice(0, 10)}`;
@@ -22,7 +28,7 @@ export function freeDailyCap(env: NodeJS.ProcessEnv = process.env): number {
 }
 
 /** Pure: fold attempts into a day's usage. */
-export function applyAttempts(day: DayUsage, job: JobName, attempts: AttemptLike[]): DayUsage {
+export function applyAttempts(day: DayUsage, job: DayKey, attempts: AttemptLike[]): DayUsage {
   const cur: JobUsage = { requests: 0, ok: 0, failed: 0, byModel: {}, ...(day[job] ?? {}) };
   cur.byModel = { ...cur.byModel };
   for (const a of attempts) {
@@ -34,14 +40,16 @@ export function applyAttempts(day: DayUsage, job: JobName, attempts: AttemptLike
 }
 
 export function summarizeUsage(day: DayUsage, cap: number) {
-  const used = Object.values(day).reduce((n, j) => n + (j?.requests ?? 0), 0);
+  const used = Object.entries(day)
+    .filter(([key]) => key !== VISITOR_ASK_KEY)
+    .reduce((n, [, j]) => n + (j?.requests ?? 0), 0);
   return { cap, used, remaining: Math.max(0, cap - used), overCap: used > cap, byJob: day };
 }
 
 /** Persistence seam so the budget guard and recorder can be tested without a database. */
 export interface UsageStore {
   load(key: string): Promise<DayUsage>;
-  record(key: string, job: JobName, attempts: AttemptLike[]): Promise<void>;
+  record(key: string, job: DayKey, attempts: AttemptLike[]): Promise<void>;
 }
 
 export const neonUsageStore: UsageStore = {
@@ -61,9 +69,13 @@ export async function recordJobUsage(
   attempts: AttemptLike[],
   store: UsageStore = neonUsageStore,
   now: Date = new Date(),
+  opts: { visitor?: boolean } = {},
 ): Promise<void> {
   if (!attempts.length) return;
-  await store.record(usageKey(now), job, attempts);
+  const key = usageKey(now);
+  await store.record(key, job, attempts);
+  // Visitor chat is also counted in its own bucket so it can be capped without touching the owner's share.
+  if (opts.visitor && job === 'ask') await store.record(key, VISITOR_ASK_KEY, attempts);
 }
 
 export async function getUsageToday(env: NodeJS.ProcessEnv = process.env) {

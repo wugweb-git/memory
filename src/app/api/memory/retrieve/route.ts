@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/security/auth';
 import { readJsonObject, badRequest } from '@/lib/validation/http';
 import { retrieve } from '@/lib/memory/rag';
+import { toSearchHits } from '@/lib/memory/visibility';
 import { aiErrorResponse } from '@/lib/ai/error-messages';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,8 @@ export async function POST(req: NextRequest) {
     }
 
     const searchFilters = { ...(filters || {}), test_run_id: test_run_id || 'PROD' };
-    const results = await retrieve(query, searchFilters);
+    // Shape for the UI: the packet text (chunk), the weighted score and the raw match score.
+    const results = toSearchHits(await retrieve(query, searchFilters) as any);
 
     return NextResponse.json({ results });
   } catch (error: any) {
