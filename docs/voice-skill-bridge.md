@@ -69,7 +69,7 @@ Since then main took part of this work in `faf1768` ("boundary first, split the 
 | A1 | Done | `GET /api/persona/skill-export` in `src/app/api/persona/skill-export/route.ts`; builder in `voice/skillExport.ts`; listed in `src/lib/api/endpoints.ts` and `docs/API_ENDPOINTS.md`. Admin-gated, GET only, read-only |
 | A2 | Done, but every count is 0 today (see finding F1) | `voice/modeMapping.ts`: `modeForPlatform` maps `OutputLog.platform`; `countModeExamples` counts. Tests in `test/hardening/voice-skill-export.test.ts` |
 | A3 | Done | `feedback` totals from `FeedbackMemory.feedbackType`, with `lastAt`. Notes are never read |
-| A4 | Done | Last 50 `PersonaEvolutionLog` entries: date, reason, confidence change only. Old and new values are never read |
+| A4 | Done | Last 50 `PersonaEvolutionLog` entries: date and reason only. The change in the overall confidence is not handed over (owner, 2026-12-07). Old and new values are never read |
 | A5 | Not done | Out of scope here. Keeping a snapshot per run needs somewhere to store it |
 | B1 | Done | Module `voice/fixedRules.ts` on main; the wiring is on this branch. Appended as their own block by `renderPersonaPrompt` in `src/lib/output/persona.ts` and by `loadStyleHints` in `src/lib/persona/styleHintsLoader.ts`. Switch: env `VOICE_FIXED_RULES=off` |
 | B2 | Done, on main | `voice/modes.ts` |
@@ -125,7 +125,7 @@ Also fixed from the review: V-04 now uses the skill's wording ("A claim needs a 
     "communicationStyle": { "directness": 0, "formality": 0, "passiveLikelihood": 0, "urgency": 0, "synthesis": { "voice": "comma separated voice words", "source": "model", "standing": "candidate", "note": "..." } }
   },
   "traits": [ { "traitName": "directness", "traitValue": 0, "confidence": 0, "evidenceCount": 0 } ],
-  "timeline": [ { "createdAt": "ISO date", "reason": "persona_rebuild", "confidenceDelta": 0 } ],
+  "timeline": [ { "createdAt": "ISO date", "reason": "persona_rebuild" } ],
   "modes": [ { "key": "linkedin-post", "examples": 0, "level": "low" } ],
   "feedback": { "accepted": 0, "rejected": 0, "ignored": 0, "lastAt": "ISO date" }
 }

@@ -94,8 +94,8 @@ describe('skill export snapshot', () => {
     assert.deepEqual(snap.traits, [{ traitName: 'directness', traitValue: 0.71, confidence: 0.6, evidenceCount: 5 }], 'decision traits are dropped');
     assert.deepEqual(db.calls.traits.where.traitName, { notIn: [...EXCLUDED_DECISION_TRAITS] });
     assert.deepEqual(snap.timeline, [
-      { createdAt: '2026-12-06T02:00:00.000Z', reason: 'scheduled_evolution', confidenceDelta: 0 },
-      { createdAt: '2026-12-06T01:59:00.000Z', reason: 'persona_rebuild', confidenceDelta: 0.026 },
+      { createdAt: '2026-12-06T02:00:00.000Z', reason: 'scheduled_evolution' },
+      { createdAt: '2026-12-06T01:59:00.000Z', reason: 'persona_rebuild' },
     ]);
     assert.deepEqual(snap.feedback, { accepted: 3, rejected: 1, ignored: 0, lastAt: '2026-12-05T08:00:00.000Z' });
 
@@ -190,5 +190,13 @@ describe('boundary: the overall persona confidence is not handed over', () => {
     }
     assert.deepEqual(found, []);
     assert.ok(!JSON.stringify(snap).includes('0.98'), 'the stored figure appears nowhere in the export');
+  });
+
+  it('sends the timeline as date and reason only, with no change in the overall figure', async () => {
+    const db = fakeDb();
+    const snap = await loadSkillExport('u1', { db, now: new Date('2026-12-07T09:30:00Z') });
+    assert.ok(snap.timeline.length > 0);
+    for (const e of snap.timeline) assert.deepEqual(Object.keys(e).sort(), ['createdAt', 'reason']);
+    assert.doesNotMatch(JSON.stringify(snap), /confidenceDelta/);
   });
 });

@@ -62,7 +62,7 @@ export interface SkillExportSnapshot {
     };
   };
   traits: Array<{ traitName: string; traitValue: number; confidence: number; evidenceCount: number }>;
-  timeline: Array<{ createdAt: string; reason: string; confidenceDelta: number | null }>;
+  timeline: Array<{ createdAt: string; reason: string }>;
   modes: Array<{
     key: VoiceModeKey;
     examples: number;
@@ -93,7 +93,7 @@ export interface SkillExportInput {
   now: Date;
   profile: { writingStyle?: unknown; communicationStyle?: unknown } | null;
   traits: Array<{ traitName?: unknown; traitValue?: unknown; confidence?: unknown; evidenceCount?: unknown }>;
-  timeline: Array<{ createdAt?: unknown; reason?: unknown; confidenceDelta?: unknown }>;
+  timeline: Array<{ createdAt?: unknown; reason?: unknown }>;
   /** Ledger rows, without text. */
   ledger: LedgerRow[];
   blindTests: BlindTestRow[];
@@ -173,9 +173,10 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
         confidence: num(t.confidence) ?? 0,
         evidenceCount: num(t.evidenceCount) ?? 0,
       })),
+    // Date and reason only: the change in the overall confidence is not handed over.
     timeline: input.timeline
-      .map((e) => ({ createdAt: iso(e.createdAt), reason: cleanReason(e.reason), confidenceDelta: num(e.confidenceDelta) }))
-      .filter((e): e is { createdAt: string; reason: string; confidenceDelta: number | null } => e.createdAt !== null)
+      .map((e) => ({ createdAt: iso(e.createdAt), reason: cleanReason(e.reason) }))
+      .filter((e): e is { createdAt: string; reason: string } => e.createdAt !== null)
       .slice(0, SKILL_EXPORT_TIMELINE_LIMIT),
     // High only after a stored blind test pass for that mode (IP10).
     modes: perMode.map((m) => ({
@@ -255,7 +256,7 @@ export async function loadSkillExport(
       where: { userId },
       orderBy: { createdAt: 'desc' },
       take: SKILL_EXPORT_TIMELINE_LIMIT,
-      select: { createdAt: true, reason: true, confidenceDelta: true },
+      select: { createdAt: true, reason: true },
     }),
     // `content` is deliberately not selected: the text never leaves the app.
     db.voiceSample.findMany({
