@@ -4,7 +4,8 @@
  *
  * What leaves the app: counts, measures, voice words, trait numbers, timeline
  * entries and rule text. What never leaves: any text the owner wrote, the
- * summary of him as a person (`bioSummary`), `strengths` and `decisionStyle`.
+ * summary of him as a person (`bioSummary`), `strengths`, `decisionStyle` and the
+ * persona's overall confidence figure (boundary approved by the owner, 2026-12-07).
  * Stored content columns are never selected here, so raw text is not even read.
  *
  * Mode counts come from the voice ledger (`voice_samples`, IP5) and the stored
@@ -45,8 +46,6 @@ export interface SkillExportSnapshot {
   capturedAt: string;
   source: string;
   style: {
-    /** The persona's existing overall figure, unchanged. Not the confidence of any kind of piece. */
-    confidenceScore: number | null;
     writingStyle: {
       avgSentenceLength: number | null;
       paragraphCount: number | null;
@@ -63,7 +62,7 @@ export interface SkillExportSnapshot {
     };
   };
   traits: Array<{ traitName: string; traitValue: number; confidence: number; evidenceCount: number }>;
-  timeline: Array<{ createdAt: string; reason: string; confidenceDelta: number | null }>;
+  timeline: Array<{ createdAt: string; reason: string }>;
   modes: Array<{
     key: VoiceModeKey;
     examples: number;
@@ -73,9 +72,8 @@ export interface SkillExportSnapshot {
     lastBlindTest: StoredBlindTest | null;
   }>;
   feedback: { accepted: number; rejected: number; ignored: number; lastAt: string | null };
-  /** Names the two confidence figures so neither is read as the other. */
+  /** Confidence per kind of piece only. The persona's overall figure is not handed over. */
   confidence: {
-    overallPersonaScore: { value: number | null; field: 'style.confidenceScore'; note: string };
     perMode: { field: 'modes[].level'; standard: string; date: string };
   };
   /** What sat behind the mode counts, and what was left out and why. */
@@ -93,9 +91,9 @@ export interface SkillExportSnapshot {
 
 export interface SkillExportInput {
   now: Date;
-  profile: { confidenceScore?: number | null; writingStyle?: unknown; communicationStyle?: unknown } | null;
+  profile: { writingStyle?: unknown; communicationStyle?: unknown } | null;
   traits: Array<{ traitName?: unknown; traitValue?: unknown; confidence?: unknown; evidenceCount?: unknown }>;
-  timeline: Array<{ createdAt?: unknown; reason?: unknown; confidenceDelta?: unknown }>;
+  timeline: Array<{ createdAt?: unknown; reason?: unknown }>;
   /** Ledger rows, without text. */
   ledger: LedgerRow[];
   blindTests: BlindTestRow[];
@@ -143,7 +141,6 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
   const capturedAt = input.now.toISOString().slice(0, 10);
   const ws = obj(input.profile?.writingStyle);
   const cs = obj(input.profile?.communicationStyle);
-  const overall = input.profile ? num(input.profile.confidenceScore) : null;
   const counts = countLedger(input.ledger);
   const perMode = modeConfidences(input.ledger, input.blindTests);
 
@@ -151,7 +148,6 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
     capturedAt,
     source: SKILL_EXPORT_SOURCE,
     style: {
-      confidenceScore: overall,
       writingStyle: {
         avgSentenceLength: num(ws.avgSentenceLength),
         paragraphCount: num(ws.paragraphCount),
@@ -177,9 +173,10 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
         confidence: num(t.confidence) ?? 0,
         evidenceCount: num(t.evidenceCount) ?? 0,
       })),
+    // Date and reason only: the change in the overall confidence is not handed over.
     timeline: input.timeline
-      .map((e) => ({ createdAt: iso(e.createdAt), reason: cleanReason(e.reason), confidenceDelta: num(e.confidenceDelta) }))
-      .filter((e): e is { createdAt: string; reason: string; confidenceDelta: number | null } => e.createdAt !== null)
+      .map((e) => ({ createdAt: iso(e.createdAt), reason: cleanReason(e.reason) }))
+      .filter((e): e is { createdAt: string; reason: string } => e.createdAt !== null)
       .slice(0, SKILL_EXPORT_TIMELINE_LIMIT),
     // High only after a stored blind test pass for that mode (IP10).
     modes: perMode.map((m) => ({
@@ -192,11 +189,6 @@ export function buildSkillExport(input: SkillExportInput): SkillExportSnapshot {
     })),
     feedback: tallyFeedback(input.feedback),
     confidence: {
-      overallPersonaScore: {
-        value: overall,
-        field: 'style.confidenceScore',
-        note: 'The persona system\'s own overall figure, unchanged. It rises with rebuilds and is not the confidence of his voice for any kind of piece.',
-      },
       perMode: {
         field: 'modes[].level',
         standard: `Shared confidence standard: per kind of piece; low under ${MIN_EXAMPLES_FOR_MEDIUM} counted examples, medium at ${MIN_EXAMPLES_FOR_MEDIUM} or more, high only after a stored blind test where the drafts were not detected at ${MIN_BLIND_TEST_ITEMS} or more items.`,
@@ -251,7 +243,8 @@ export async function loadSkillExport(
   const [profile, traits, timeline, ledger, blindTests, feedbackGroups, lastFeedback] = await Promise.all([
     db.personaProfile.findUnique({
       where: { userId },
-      select: { confidenceScore: true, writingStyle: true, communicationStyle: true },
+      // The overall `confidenceScore` is deliberately not selected: it is not handed over.
+      select: { writingStyle: true, communicationStyle: true },
     }),
     db.behavioralTrait.findMany({
       where: { userId, traitName: { notIn: [...EXCLUDED_DECISION_TRAITS] } },
@@ -263,7 +256,7 @@ export async function loadSkillExport(
       where: { userId },
       orderBy: { createdAt: 'desc' },
       take: SKILL_EXPORT_TIMELINE_LIMIT,
-      select: { createdAt: true, reason: true, confidenceDelta: true },
+      select: { createdAt: true, reason: true },
     }),
     // `content` is deliberately not selected: the text never leaves the app.
     db.voiceSample.findMany({
