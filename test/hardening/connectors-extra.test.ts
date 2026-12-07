@@ -115,7 +115,7 @@ test('export connectors are honest about API sync', async () => {
 
 test('registry lists the new connectors', () => {
   const ids = CONNECTORS.map((c) => c.id);
-  for (const id of ['google-calendar-events', 'google-tasks', 'voice', 'linkedin', 'twitter', 'behance', 'dribbble']) {
+  for (const id of ['google-calendar-events', 'google-tasks', 'voice', 'linkedin', 'twitter', 'icloud-calendar']) {
     assert.ok(ids.includes(id), id);
   }
   assert.equal(new Set(ids).size, ids.length);

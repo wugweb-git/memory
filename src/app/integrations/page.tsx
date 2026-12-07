@@ -7,7 +7,7 @@ import { AppToastContainer } from "@/app/component/AppToastContainer";
 import 'react-toastify/dist/ReactToastify.css';
 import {
   Code2, FileText, Video, BookOpen, Share2, Palette, File as FileIcon,
-  Smartphone, Mail, Calendar, HardDrive, Mic, Upload, Link2, Rss,
+  Smartphone, Mail, HardDrive, Upload,
   type LucideIcon,
 } from 'lucide-react';
 import { M3Button, M3Page, M3State } from '@/components/ui/m3';
@@ -66,12 +66,7 @@ function healthOf(c: ConnectorStatus): Health {
 
 // Per-connector iconography: an id override where a clean icon fits, else by category.
 const ID_ICONS: Record<string, LucideIcon> = {
-  'google-calendar': Calendar,
   'google-drive': HardDrive,
-  voice: Mic,
-  upload: Upload,
-  link: Link2,
-  'rss-url': Rss,
 };
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   code: Code2,
@@ -132,7 +127,7 @@ const INPUT_CLASS =
 
 const KIND_GROUPS: Array<{ key: string; title: string; subtitle: string; match: (c: ConnectorStatus) => boolean }> = [
   { key: 'auto', title: 'Auto-sync sources', subtitle: 'Fetched on a schedule. You can sync any of them now.', match: (c) => c.kind === 'rss' || c.kind === 'api' || (c.kind === 'oauth' && c.configured) },
-  { key: 'manual', title: 'Manual capture', subtitle: 'Added by hand from the Buffer page.', match: (c) => c.kind === 'manual' },
+  { key: 'manual', title: 'Manual capture', subtitle: 'Files, notes and links you add by hand.', match: (c) => c.kind === 'manual' },
   { key: 'oauth', title: 'Needs credentials', subtitle: 'These start syncing as soon as their keys are added.', match: (c) => (c.kind === 'oauth' && !c.configured) || c.kind === 'device' },
 ];
 
@@ -283,6 +278,7 @@ export default function IntegrationsPage() {
   }
 
   const removeFeedConfirm = useConfirm<ConnectorStatus>();
+  const removeSetupConfirm = useConfirm<ConnectorStatus>();
 
   async function removeFeed(c: ConnectorStatus) {
     removeFeedConfirm.close();
@@ -404,6 +400,26 @@ export default function IntegrationsPage() {
               </section>
 
               {KIND_GROUPS.map((group) => {
+                if (group.key === 'manual') {
+                  return (
+                    <Section key={group.key} title={group.title} description={group.subtitle}>
+                      <Card className="overflow-hidden p-0">
+                        <ListGroup className="rounded-none border-0 bg-transparent">
+                          <li className="flex items-center gap-3 px-4 py-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-bg-secondary">
+                              <Upload className="h-5 w-5 text-text-secondary" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-base font-semibold text-text-primary">Manual capture</p>
+                              <p className="text-sm text-text-tertiary">Upload files, type or speak a note, or save an article link.</p>
+                            </div>
+                            <Link href="/buffer" aria-label="Open the Buffer to capture by hand" className={`${ACTION_QUIET} shrink-0`}>Open Buffer</Link>
+                          </li>
+                        </ListGroup>
+                      </Card>
+                    </Section>
+                  );
+                }
                 const items = connectors
                   .filter(group.match)
                   .sort((a, b) => HEALTH_ORDER[healthOf(a)] - HEALTH_ORDER[healthOf(b)]);
@@ -469,7 +485,7 @@ export default function IntegrationsPage() {
                                   <button type="submit" disabled={saving || !draft.trim()} className={ACTION_PRIMARY}>{saving ? 'Saving…' : 'Save and sync'}</button>
                                   <button type="button" onClick={() => cancelSetup(c.id)} className={ACTION_QUIET}>Cancel</button>
                                   {c.setupValue ? (
-                                    <button type="button" disabled={saving} onClick={() => { if (window.confirm(`Remove the saved ${c.label} setting? It stops syncing until you set it up again.`)) saveSetup(c, ''); }} className={ACTION_QUIET}>Remove</button>
+                                    <button type="button" disabled={saving} onClick={() => removeSetupConfirm.ask(c)} className={ACTION_QUIET}>Remove</button>
                                   ) : null}
                                 </div>
                               </form>
@@ -526,6 +542,24 @@ export default function IntegrationsPage() {
             </>
           )}
       </M3Page>
+      <ConfirmDialog
+        open={removeSetupConfirm.open}
+        title="Remove this saved setting?"
+        description={
+          removeSetupConfirm.pending
+            ? `${removeSetupConfirm.pending.label} stops syncing until you set it up again.`
+            : ''
+        }
+        confirmLabel="Remove"
+        cancelLabel="Keep it"
+        tone="danger"
+        onConfirm={() => {
+          const target = removeSetupConfirm.pending;
+          removeSetupConfirm.close();
+          if (target) void saveSetup(target, '');
+        }}
+        onCancel={removeSetupConfirm.close}
+      />
       <ConfirmDialog
         open={removeFeedConfirm.open}
         title="Remove this feed?"
