@@ -66,10 +66,11 @@ export async function POST(req: NextRequest) {
     // Check storage limits first
     const stats = await getBlobStats();
     if (stats.status === 'blocked') {
-      return NextResponse.json({ 
-        error: 'STORAGE_BLOCKED', 
-        message: 'Blob storage is at 95% capacity. Ingestion blocked.' 
-      }, { status: 403 });
+      // 507 Insufficient Storage: retryable once space is freed, so the client keeps the capture.
+      return NextResponse.json({
+        error: 'BUFFER_FULL',
+        message: 'Buffer full. Blob storage is at 95% capacity. Ingestion is paused.'
+      }, { status: 507 });
     }
 
     const item = await Push_To_Blob({

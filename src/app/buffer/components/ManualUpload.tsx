@@ -4,6 +4,18 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { Upload, X, Check, Loader2, AlertCircle } from 'lucide-react';
 
+/** What a CSV's rows are. Matches the values /api/ingest/csv accepts. */
+const CSV_TYPES = [
+  { value: 'blog', label: 'Blog posts' },
+  { value: 'case_study', label: 'Case studies' },
+  { value: 'client', label: 'Clients' },
+  { value: 'profile', label: 'Profiles' },
+] as const;
+
+function fileExtension(name: string): string {
+  return name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+}
+
 /**
  * Direct-to-memory upload. Posts the file to /api/upload (multipart), which
  * parses PDF/HTML/text and runs the full ingestion pipeline
@@ -17,6 +29,7 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
   const [status, setStatus] = useState<'idle' | 'uploading' | 'success' | 'stalled' | 'error'>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
+  const [csvType, setCsvType] = useState<string>('blog');
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -34,20 +47,32 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
     setMessage(null);
     setNeedsLogin(false);
 
+    // CSV and DOCX have their own import routes that return a per-row summary.
+    const ext = fileExtension(file.name);
+    const bulk = ext === 'csv' || ext === 'docx';
     const form = new FormData();
-    form.append('filepond', file);
+    form.append(bulk ? 'file' : 'filepond', file);
+    if (ext === 'csv') form.append('type', csvType);
 
     // XHR instead of fetch for real upload progress.
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/upload');
+    xhr.open('POST', bulk ? `/api/ingest/${ext}` : '/api/upload');
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
     };
     xhr.onload = () => {
-      let body: { packetId?: string; reason?: string; error?: string; message?: string } = {};
+      let body: { packetId?: string; reason?: string; error?: string; message?: string; total?: number; imported?: number; duplicates?: number; failed?: number } = {};
       try { body = JSON.parse(xhr.responseText); } catch { /* non-JSON */ }
-      if (xhr.status === 200) {
+      if (xhr.status === 200 && bulk) {
+        // Nothing imported and rows failed: show the summary as an error, not a success.
+        setStatus(!body.imported && body.failed ? 'error' : 'success');
+        const parts = [`Imported ${body.imported ?? 0} of ${body.total ?? 0}`];
+        if (body.duplicates) parts.push(`${body.duplicates} already in memory`);
+        if (body.failed) parts.push(`${body.failed} failed`);
+        setMessage(`${parts.join(', ')}.`);
+        setTimeout(() => { setFile(null); setStatus('idle'); onComplete(); }, 2500);
+      } else if (xhr.status === 200) {
         setStatus('success');
         setMessage(body.packetId ? `Saved to memory (packet ${String(body.packetId).slice(0, 8)}).` : 'Saved to memory.');
         setTimeout(() => { setFile(null); setStatus('idle'); onComplete(); }, 2500);
@@ -88,9 +113,10 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
         <div className="border-2 border-dashed border-border-primary rounded-xl min-h-40 px-4 py-6 flex flex-col items-center justify-center gap-3 hover:border-accent/50 hover:bg-accent/5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent transition-colors cursor-pointer relative group">
           <input
             type="file"
+            name="file"
             aria-label="Choose a file to upload to memory"
             aria-describedby={status === 'error' ? 'upload-msg' : undefined}
-            accept=".pdf,.txt,.md,.html,.htm,.json,.csv"
+            accept=".pdf,.txt,.md,.html,.htm,.json,.csv,.docx"
             className="absolute inset-0 h-full w-full opacity-0 cursor-pointer rounded-xl"
             onChange={handleFileChange}
           />
@@ -99,7 +125,7 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
           </div>
           <div className="text-center">
             <p className="text-base text-text-primary font-medium">Choose a file</p>
-            <p className="text-sm text-text-secondary mt-1">PDF, text, Markdown, HTML, JSON or CSV. Parsed straight into memory.</p>
+            <p className="text-sm text-text-secondary mt-1">PDF, text, Markdown, HTML, JSON, CSV or Word (.docx). Parsed straight into memory.</p>
           </div>
         </div>
       ) : (
@@ -119,6 +145,22 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
             )}
           </div>
 
+          {fileExtension(file.name) === 'csv' && (
+            <div className="space-y-1.5">
+              <label htmlFor="csv-type" className="block text-sm font-medium text-text-primary">What the rows are</label>
+              <select
+                id="csv-type"
+                name="type"
+                value={csvType}
+                disabled={uploading}
+                onChange={(e) => setCsvType(e.target.value)}
+                className="min-h-11 w-full rounded-xl border border-border-primary bg-bg-primary px-3 text-base text-text-primary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              >
+                {CSV_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </div>
+          )}
+
           {uploading && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-sm font-medium text-text-secondary">
@@ -126,7 +168,7 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
                 <span>{progress}%</span>
               </div>
               <div role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
-                <div className="h-full bg-accent motion-safe:transition-all motion-safe:duration-200" style={{ width: `${progress}%` }} />
+                <div className="h-full bg-accent motion-safe:transition-[width] motion-safe:duration-200" style={{ width: `${progress}%` }} />
               </div>
             </div>
           )}

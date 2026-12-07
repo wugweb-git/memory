@@ -1,21 +1,11 @@
 "use client";
-import React, { useState, useRef, useCallback } from 'react';
-import { Mic, MicOff, CheckCircle2, X, Waves, Brain, Loader2, AlertCircle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { Mic, MicOff, Loader2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { captureToBuffer } from '@/lib/pwa/capture-client';
+import { captureErrorMessage, saveNote } from '@/lib/pwa/capture-note';
 
-type Stage = 'idle' | 'recording' | 'processing' | 'review' | 'anchoring' | 'error';
-
-interface ParsedSignal {
-  what: string;
-  when: string;
-  why: string;
-  how: string;
-  raw_transcript: string;
-}
-
-/* Web Speech API — works in Chrome/Edge/Safari. Falls back to text input on Firefox. */
+/* Web Speech API: Chrome, Edge and Safari. Other browsers can still type and save notes. */
 declare global {
   interface Window {
     SpeechRecognition: any;
@@ -26,310 +16,170 @@ declare global {
 const SUPPORTED = typeof window !== 'undefined' &&
   ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
 
-export const VoiceIngestion = () => {
-  const [stage, setStage]           = useState<Stage>('idle');
-  const [parsed, setParsed]         = useState<ParsedSignal | null>(null);
-  const [error, setError]           = useState<string | null>(null);
-  const [transcript, setTranscript] = useState('');
-  const recognitionRef              = useRef<any>(null);
+function appendSpeech(current: string, spoken: string): string {
+  return current.trim() ? `${current.trimEnd()} ${spoken}` : spoken;
+}
 
-  /* ── Prepare the transcript for review (no model call; capture goes straight to the buffer) ── */
-  const parseTranscript = useCallback(async (text: string) => {
-    setStage('processing');
-    const now = new Date().toISOString();
-    const words = text.split(' ');
-    setParsed({
-      what:            text.split('.')[0]?.trim() || text.slice(0, 60),
-      when:            now,
-      why:             words.length > 8 ? words.slice(0, 8).join(' ') + '…' : text,
-      how:             'Voice capture via Speech API',
-      raw_transcript:  text,
-    });
-    setStage('review');
-    toast.info('Note captured. Review it before sending it to the buffer.');
-  }, []);
+/**
+ * Note capture for /buffer: type or speak, then save. One save call, one honest toast.
+ * `onCaptured` lets the page refresh its list after a save that reached the buffer or the device queue.
+ */
+export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
+  const [text, setText] = useState('');
+  const [fromVoice, setFromVoice] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const recognitionRef = useRef<any>(null);
 
-  /* ── Start recording via Web Speech API ─────────────────────── */
-  const startRecording = useCallback(() => {
-    if (!SUPPORTED) {
-      toast.error('Speech recognition not supported in this browser. Use text input below.');
-      return;
-    }
-    setError(null);
+  // Stop the microphone if the panel unmounts mid-recording.
+  useEffect(() => () => recognitionRef.current?.abort(), []);
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const recognition = new SpeechRecognition();
-    recognitionRef.current = recognition;
-
-    recognition.continuous     = true;
-    recognition.interimResults = false;
-    recognition.lang           = 'en-US';
-    recognition.maxAlternatives = 1;
-
-    let fullTranscript = '';
-
-    recognition.onresult = (event: any) => {
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          fullTranscript += event.results[i][0].transcript + ' ';
-        }
-      }
-    };
-
-    recognition.onerror = (event: any) => {
-      if (event.error === 'no-speech') return; // non-fatal
-      setStage('error');
-      setError(`Microphone error: ${event.error}`);
-      recognition.stop();
-    };
-
-    recognition.onend = () => {
-      if (fullTranscript.trim()) {
-        setTranscript(fullTranscript.trim());
-        parseTranscript(fullTranscript.trim());
-      } else if (stage === 'recording') {
-        setStage('error');
-        setError('No speech detected. Check microphone permissions.');
-      }
-    };
-
-    recognition.start();
-    setStage('recording');
-  }, [stage, parseTranscript]);
-
-  /* ── Stop recording ──────────────────────────────────────────── */
-  const stopRecording = useCallback(() => {
-    recognitionRef.current?.stop();
-    if (stage === 'recording') setStage('processing');
-  }, [stage]);
-
-  /* ── Anchor to buffer (real POST to /api/blob) ───────────────── */
-  const anchorMemory = useCallback(async () => {
-    if (!parsed) return;
-    setStage('anchoring');
-    try {
-      // Queues in IndexedDB when offline and replays later (Background Sync / online event).
-      const out = await captureToBuffer({
-        body: {
-          type:   'voice_note',
-          source: 'voice_ingestion',
-          raw_payload: {
-            content: parsed.raw_transcript,
-            what: parsed.what,
-            when: parsed.when,
-            why:  parsed.why,
-            how:  parsed.how,
-          },
-          trace_json: {
-            origin: 'voice_ingestion',
-            input_mode: 'voice',
-            ingestion_path: 'buffer/voice',
-            received_at: new Date().toISOString(),
-          },
-        },
-      });
-
-      if (out.kind === 'rejected') throw new Error('Blob write failed');
-
-      if (out.kind === 'queued') toast.info('Saved offline, will sync when you are back online.');
-      else toast.success('Note saved to the buffer. Review it there.');
-      setParsed(null);
-      setTranscript('');
-      setStage('idle');
-    } catch (e: any) {
-      setError(e.message || 'Could not save the note to the buffer');
-      setStage('error');
-    }
-  }, [parsed]);
-
-  /* ── Manual text fallback (Firefox / no mic) ─────────────────── */
-  const submitText = useCallback(async (text: string) => {
+  // Warn before leaving the page with an unsaved note.
+  useEffect(() => {
     if (!text.trim()) return;
-    setTranscript(text);
-    await parseTranscript(text);
-  }, [parseTranscript]);
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [text]);
 
-  const reset = () => {
-    recognitionRef.current?.abort();
-    setParsed(null);
-    setTranscript('');
-    setError(null);
-    setStage('idle');
+  const startRecording = () => {
+    setVoiceError(null);
+    try {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const recognition = new Recognition();
+      recognitionRef.current = recognition;
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.lang = 'en-US';
+      recognition.maxAlternatives = 1;
+
+      let spoken = '';
+      let failed = false;
+
+      recognition.onresult = (event: any) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) spoken += `${event.results[i][0].transcript} `;
+        }
+      };
+      recognition.onerror = (event: any) => {
+        if (event.error === 'no-speech') return; // non-fatal, the session keeps listening
+        failed = true;
+        setVoiceError(`Microphone error: ${event.error}`);
+      };
+      // Reads no component state, so it always ends the recording and never leaves it stuck.
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        setRecording(false);
+        const heard = spoken.trim();
+        if (heard) {
+          setText((prev) => appendSpeech(prev, heard));
+          setFromVoice(true);
+        } else if (!failed) {
+          setVoiceError('No speech heard. Tap Speak and try again.');
+        }
+      };
+
+      recognition.start();
+      setRecording(true);
+    } catch {
+      recognitionRef.current = null;
+      setRecording(false);
+      setVoiceError('Could not start the microphone. Check its permission and try again.');
+    }
   };
 
+  const toggleRecording = () => {
+    if (recording) recognitionRef.current?.stop();
+    else startRecording();
+  };
+
+  const save = async () => {
+    if (saving || !text.trim()) return;
+    setSaving(true);
+    try {
+      const out = await saveNote(text, captureToBuffer, fromVoice ? 'voice' : 'typed');
+      if (!out) return;
+      if (out.kind === 'sent') {
+        toast.success('Note saved to the buffer.');
+      } else if (out.kind === 'queued') {
+        if (out.reason === 'buffer_full') toast.warning('Buffer full. Your note is kept on this device and will retry.');
+        else toast.info('Saved on this device. It will sync when you are back online.');
+      } else {
+        toast.error(captureErrorMessage(out.status));
+      }
+      if (out.kind !== 'rejected') {
+        setText('');
+        setFromVoice(false);
+        onCaptured?.();
+      }
+    } catch (err) {
+      const quota = err instanceof Error && err.name === 'QuotaExceededError';
+      toast.error(quota
+        ? 'This device has no space left to keep the note. Free some space and try again.'
+        : 'Could not save the note. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const hint = recording
+    ? 'Listening. Speak, then tap Stop.'
+    : SUPPORTED
+      ? 'Ctrl or Cmd + Enter also saves.'
+      : 'Voice input needs Chrome, Edge or Safari. Typing works everywhere.';
+
   return (
-    <section className="glass-card rounded-radius-xl p-8 border border-border-secondary overflow-hidden relative" aria-label="Voice ingestion">
-      <div aria-hidden="true" className="absolute top-0 right-0 w-48 h-48 bg-accent/5 blur-3xl pointer-events-none" />
-
-      {/* Header */}
-      <div className="flex items-center justify-between mb-8 relative z-10">
-        <div>
-          <h2 className="text-2xs font-semibold tracking-widest text-text-primary uppercase flex items-center gap-3">
-            <Waves aria-hidden="true" size={16} className="text-accent" /> Voice capture
-          </h2>
-          <p className="text-2xs text-text-tertiary font-bold mt-1">
-            {SUPPORTED ? 'Speak or type a note' : 'Type a note'}
-          </p>
-        </div>
-
-        {/* Mic button */}
-        {stage !== 'review' && stage !== 'processing' && stage !== 'anchoring' && (
-          <button
-            onClick={stage === 'recording' ? stopRecording : startRecording}
-            disabled={stage === 'error'}
-            aria-label={stage === 'recording' ? 'Stop recording' : 'Begin voice recording'}
-            className={`relative p-5 rounded-full transition-all duration-300 shadow-xl group ${
-              stage === 'recording'
-                ? 'bg-danger/10 text-danger border border-danger/40 scale-110'
-                : 'bg-accent text-bg-primary hover:bg-accent-high hover:scale-110 border border-accent/20'
-            } disabled:opacity-40`}
-          >
-            {stage === 'recording' && (
-              <motion.div
-                animate={{ scale: [1, 1.5, 1], opacity: [0.3, 0.1, 0.3] }}
-                transition={{ repeat: Infinity, duration: 1.5 }}
-                className="absolute inset-0 bg-danger/20 rounded-full"
-              />
-            )}
-            {stage === 'recording'
-              ? <MicOff aria-hidden="true" size={22} className="relative z-10 motion-safe:animate-pulse" />
-              : <Mic aria-hidden="true"    size={22} className="relative z-10 group-hover:rotate-12 transition-transform" />
-            }
-          </button>
-        )}
+    <section aria-labelledby="note-heading" className="space-y-4">
+      <div>
+        <h2 id="note-heading" className="text-lg font-semibold text-text-primary">Note</h2>
+        <p className="mt-0.5 text-sm text-text-secondary">Type or speak a note, then save it to the buffer.</p>
       </div>
 
-      {/* Body */}
-      <div className="relative min-h-[160px] flex items-center justify-center">
-        <AnimatePresence mode="wait">
-
-          {/* Idle */}
-          {stage === 'idle' && (
-            <motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="flex flex-col items-center justify-center text-center p-4 space-y-5 w-full">
-              <div className="w-16 h-16 rounded-full bg-secondary border border-border-secondary flex items-center justify-center shadow-inner">
-                <Brain aria-hidden="true" size={28} className="text-text-disabled opacity-40" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-xs font-bold text-text-tertiary tracking-widest ">
-                  {SUPPORTED ? 'Tap mic or type below' : 'Type your note below'}
-                </p>
-                <p className="text-2xs text-text-tertiary max-w-[220px] leading-relaxed">
-                  Capture a note and save it to the buffer for review.
-                </p>
-              </div>
-              {/* Text fallback */}
-              <TextInput onSubmit={submitText} />
-            </motion.div>
-          )}
-
-          {/* Recording */}
-          {stage === 'recording' && (
-            <motion.div key="recording" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-6" role="status">
-              <div className="flex items-end gap-1.5 h-12" aria-hidden="true">
-                {[5,9,14,10,18,12,8,15,11,7].map((h, i) => (
-                  <motion.div key={i}
-                    animate={{ height: [8, h * 3, 8] }}
-                    transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.08, ease: 'easeInOut' }}
-                    className="w-1.5 bg-accent rounded-full"
-                  />
-                ))}
-              </div>
-              <p className="text-2xs font-semibold text-accent-ink motion-safe:animate-pulse">
-                Recording. Tap the mic to stop.
-              </p>
-            </motion.div>
-          )}
-
-          {/* Processing */}
-          {stage === 'processing' && (
-            <motion.div key="processing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-4" role="status">
-              <Loader2 aria-hidden="true" size={36} className="text-accent motion-safe:animate-spin" />
-              <p className="text-2xs font-semibold text-text-tertiary">Parsing signal…</p>
-            </motion.div>
-          )}
-
-          {/* Review */}
-          {stage === 'review' && parsed && (
-            <motion.div key="review" initial={{ opacity: 0, filter: 'blur(6px)' }} animate={{ opacity: 1, filter: 'blur(0px)' }}
-              className="space-y-5 w-full">
-              <div className="grid grid-cols-2 gap-3">
-                {([
-                  { label: 'What',   val: parsed.what },
-                  { label: 'When',   val: new Date(parsed.when).toLocaleString() },
-                  { label: 'Why',    val: parsed.why },
-                  { label: 'Method', val: parsed.how },
-                ] as const).map(item => (
-                  <div key={item.label} className="p-3 rounded-xl bg-secondary/40 border border-border-primary group hover:border-accent/40 transition-colors">
-                    <span className="text-2xs font-semibold text-text-tertiary block mb-1">{item.label}</span>
-                    <p className="text-2xs text-text-primary font-bold leading-tight line-clamp-2 ">{item.val}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-3">
-                <button onClick={anchorMemory}
-                  className="flex-1 min-h-11 py-3.5 rounded-2xl bg-accent text-bg-primary text-2xs font-semibold flex items-center justify-center gap-2 hover:bg-accent-high transition-all shadow-lg active:scale-95">
-                  <CheckCircle2 aria-hidden="true" size={15} /> Save to buffer
-                </button>
-                <button onClick={reset}
-                  className="px-5 py-3.5 rounded-2xl bg-secondary border border-border-primary text-text-tertiary hover:text-danger hover:border-danger/40 transition-all min-h-11 min-w-11" aria-label="Discard note">
-                  <X aria-hidden="true" size={17} />
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Anchoring */}
-          {stage === 'anchoring' && (
-            <motion.div key="anchoring" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-4" role="status">
-              <Loader2 aria-hidden="true" size={36} className="text-success motion-safe:animate-spin" />
-              <p className="text-2xs font-semibold text-success">Writing to buffer…</p>
-            </motion.div>
-          )}
-
-          {/* Error */}
-          {stage === 'error' && (
-            <motion.div key="error" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-4 text-center">
-              <AlertCircle aria-hidden="true" size={32} className="text-danger" />
-              <p role="alert" className="text-2xs text-danger font-bold">{error}</p>
-              <button onClick={reset}
-                className="text-2xs font-semibold text-accent-ink underline">
-                Try again →
-              </button>
-            </motion.div>
-          )}
-
-        </AnimatePresence>
+      <div>
+        <label htmlFor="note-text" className="block text-sm font-medium text-text-primary">Your note</label>
+        <textarea
+          id="note-text"
+          name="note"
+          autoComplete="off"
+          readOnly={saving}
+          value={text}
+          rows={5}
+          onChange={(e) => { setText(e.target.value); setFromVoice(false); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save(); }}
+          placeholder="Type a note, for example: call the dentist on Friday…"
+          className="mt-2 w-full resize-y rounded-radius-xl border border-border-primary bg-bg-primary px-4 py-3 text-base text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        />
       </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleRecording}
+          disabled={!SUPPORTED}
+          aria-pressed={recording}
+          className={`inline-flex min-h-11 items-center gap-2 rounded-radius-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
+            recording
+              ? 'border-danger text-danger'
+              : 'border-border-primary text-text-secondary hover:bg-bg-secondary'
+          }`}
+        >
+          {recording ? <MicOff aria-hidden="true" size={16} /> : <Mic aria-hidden="true" size={16} />}
+          {recording ? 'Stop' : 'Speak'}
+        </button>
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving || !text.trim()}
+          className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-radius-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
+        >
+          {saving && <Loader2 aria-hidden="true" size={16} className="motion-safe:animate-spin" />}
+          {saving ? 'Saving…' : 'Save note'}
+        </button>
+      </div>
+
+      <p className="text-sm text-text-secondary">{hint}</p>
+      {voiceError && <p role="alert" className="text-sm font-medium text-danger">{voiceError}</p>}
     </section>
-  );
-};
-
-/* ── Text input fallback ─────────────────────────────────────── */
-const TextInput: React.FC<{ onSubmit: (text: string) => void }> = ({ onSubmit }) => {
-  const [val, setVal] = useState('');
-  return (
-    <div className="w-full space-y-2">
-      <label htmlFor="signal-text" className="sr-only">Cognitive signal</label>
-      <textarea
-        id="signal-text"
-        value={val}
-        onChange={e => setVal(e.target.value)}
-        placeholder="Type a note to capture…"
-        rows={2}
-        className="w-full bg-secondary/50 border border-border-primary rounded-2xl px-4 py-3 text-base sm:text-xs text-text-primary placeholder:text-text-tertiary focus:outline-none focus:border-accent/50 transition-colors resize-none"
-      />
-      <button
-        disabled={!val.trim()}
-        onClick={() => { onSubmit(val); setVal(''); }}
-        className="w-full py-2.5 rounded-xl min-h-11 bg-text-primary text-bg-primary text-2xs font-semibold disabled:opacity-50 hover:bg-text-secondary transition-colors"
-      >
-        Capture note
-      </button>
-    </div>
   );
 };
