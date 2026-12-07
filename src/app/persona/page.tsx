@@ -9,6 +9,7 @@ import { AppToastContainer } from '@/app/component/AppToastContainer';
 import { EmptyState, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog, buildRollbackDescription, useConfirm } from '@/components/ui/confirm-dialog';
 import { describeReason, groupTimeline, rollbackIdOf, type LogRow } from '@/lib/persona/rebuild-log';
+import { TwinSections } from './twin-sections';
 import { refreshLabel, type RefreshStatus } from '@/lib/persona/refresh-status';
 import { formatStyleEntry, isDuplicateSummary, traitConfidenceText } from './style-display';
 import { DENSITY_OPTIONS, START_PAGES, resolveDensity, resolveStartPage } from '@/lib/persona/adaptive-defaults';
@@ -472,6 +473,9 @@ export default function PersonaIntelligencePage() {
           </ul>
         )}
       </section>
+
+      {/* Digital twin: 30-day forecast and decision style (10-DR1, 10-DR2) */}
+      <TwinSections />
 
       {/* Evolution timeline */}
       <section className="glass-panel rounded-3xl border border-border-secondary p-5 space-y-3">
