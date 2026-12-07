@@ -18,6 +18,7 @@ import { ItemActions } from "@/components/native/ItemActions";
 import { ManualPostCard, type ManualPrep } from "./ManualPostCard";
 import { isManualPlatform, manualPostText } from "@/lib/platforms/manual";
 import { describeStyleChange } from "@/lib/output/draft-style";
+import { voiceCheckLine, voiceCheckView } from "@/lib/output/voice-check-view";
 
 type Draft = {
   id: string;
@@ -26,6 +27,8 @@ type Draft = {
   status: string;
   decisionId?: string | null;
   createdAt?: string;
+  /** Report-only voice check stored when the draft was generated; null on older drafts. */
+  voice_check?: unknown;
 };
 
 type ProfileSection = {
@@ -144,6 +147,7 @@ export default function OutputStudioPage() {
   const [showPreview, setShowPreview] = useState(true);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [styleAdjustments, setStyleAdjustments] = useState<string[]>([]);
+  const [voiceCheck, setVoiceCheck] = useState<unknown>(null);
 
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [draftsLoading, setDraftsLoading] = useState(true);
@@ -251,7 +255,7 @@ export default function OutputStudioPage() {
     if (!skipGuard && dirty) { guardDraft(() => void generate(true)); return; }
     try {
       setLoading(true); setError(null);
-      const json = await apiRequest<{ output_id?: string; content?: string; style_adjustments?: string[] }>(UI_API.outputGenerate, {
+      const json = await apiRequest<{ output_id?: string; content?: string; style_adjustments?: string[]; voice_check?: unknown }>(UI_API.outputGenerate, {
         method: "POST",
         body: { userId, decisionId, sourceContent: content || "Generate output", platform },
         timeoutMs: 30000,
@@ -261,6 +265,7 @@ export default function OutputStudioPage() {
       setContent(next);
       if (json?.output_id) setOutputId(json.output_id);
       setStyleAdjustments(Array.isArray(json?.style_adjustments) ? json.style_adjustments : []);
+      setVoiceCheck(json?.voice_check ?? null);
       setSavedContent(next);
       snapshot(next);
       stamp();
@@ -345,7 +350,7 @@ export default function OutputStudioPage() {
     if (!skipGuard && dirty) { guardDraft(() => openDraft(d, true)); return; }
     setOutputId(d.id); setContent(d.content); setSavedContent(d.content); setPlatform(d.platform);
     if (d.decisionId) setDecisionId(d.decisionId);
-    setVersions([]); setLastSaved(null); setStyleAdjustments([]); setTab("compose");
+    setVersions([]); setLastSaved(null); setStyleAdjustments([]); setVoiceCheck(d.voice_check ?? null); setTab("compose");
   }
 
   function startEdit(s: ProfileSection, skipGuard = false) {
@@ -401,6 +406,7 @@ export default function OutputStudioPage() {
   }
 
   const words = useMemo(() => wordCount(content), [content]);
+  const voiceView = useMemo(() => voiceCheckView(voiceCheck), [voiceCheck]);
 
   const tabs: [Tab, string][] = [
     ["compose", "Compose"],
@@ -580,6 +586,30 @@ export default function OutputStudioPage() {
                         </ul>
                       </div>
                     )}
+                    {outputId ? (
+                      <section aria-labelledby="voice-check-heading" className="rounded-2xl border border-border-secondary bg-bg-secondary p-4 text-sm text-text-secondary">
+                        <h3 id="voice-check-heading" className="text-base font-semibold text-text-primary">Voice check</h3>
+                        <p className="mt-1 font-medium text-text-primary">{voiceView.headline}</p>
+                        {voiceView.detail ? <p className="mt-1">{voiceView.detail}</p> : null}
+                        {voiceView.reasons.length > 0 && (
+                          <ul className="mt-2 list-disc space-y-1 pl-5">
+                            {voiceView.reasons.map((r) => (
+                              <li key={r.key}>
+                                <span className="font-medium text-text-primary">{r.rule}</span>
+                                {r.where ? `, ${r.where.toLowerCase()}` : ""}
+                                {r.found ? <>. Found: <q className="break-words">{r.found}</q></> : null}
+                                {r.proposed ? <>. Suggested fix: {r.proposed}</> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {voiceView.more ? <p className="mt-1">{voiceView.more}</p> : null}
+                        {voiceView.questions ? <p className="mt-2">{voiceView.questions}</p> : null}
+                        {voiceView.state === "pass" || voiceView.state === "fail" ? (
+                          <p className="mt-2 text-text-tertiary">Checked when the draft was generated. Later edits are not checked again.</p>
+                        ) : null}
+                      </section>
+                    ) : null}
                     <div className="space-y-2 border-t border-border-secondary pt-3">
                       <p className="text-sm text-text-secondary">
                         {outputId
@@ -752,6 +782,7 @@ export default function OutputStudioPage() {
                           <span className="text-sm text-text-secondary">{relTime(d.createdAt)}</span>
                         </div>
                         <p className="text-base text-text-secondary mt-1 line-clamp-2">{String(d.content ?? "").slice(0, 160)}</p>
+                        <p className="mt-1 text-sm text-text-tertiary">{voiceCheckLine(d.voice_check)}</p>
                       </button>
                     </li>
                   ))}

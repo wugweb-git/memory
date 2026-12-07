@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { postgres } from "@/lib/db/postgres";
 import { getRequestUserId } from "@/lib/identity/request";
 import { requireOwner } from "@/lib/security/auth";
+import { readVoiceCheck } from "@/lib/output/voice-check-view";
 
 export const dynamic = 'force-dynamic';
 
-/** Lists generated drafts (outputLog rows not yet published) for the current user. */
+/**
+ * Lists generated drafts (outputLog rows not yet published) for the current user.
+ * Each row also carries `voice_check`: the report-only voice check stored when the
+ * draft was generated, or null for drafts made before the check existed.
+ */
 export async function GET(req: NextRequest) {
   const actor = requireOwner(req);
   if (actor instanceof NextResponse) return actor;
@@ -15,7 +20,7 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: "desc" },
     take: 50,
   });
-  return NextResponse.json(drafts);
+  return NextResponse.json(drafts.map((d) => ({ ...d, voice_check: readVoiceCheck(d.personaSnapshot) })));
 }
 
 /** Saves edits to a draft's content/platform (only while it is still a draft). */
