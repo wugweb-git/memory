@@ -1,4 +1,11 @@
 import { postgres } from "@/lib/db/postgres";
+import { appendFixedVoiceRules } from "@/lib/persona/voice/fixedRules";
+
+export interface PersonaPromptData {
+  profile: { displayName?: string | null; communicationStyle?: unknown; writingStyle?: unknown; decisionStyle?: unknown } | null;
+  patterns: Array<{ patternType?: string | null; patternValue?: unknown }>;
+  traits: Array<{ traitName: string; traitValue: number; confidence: number }>;
+}
 
 /**
  * Resolves the Layer 4 Digital Twin persona for a user.
@@ -10,7 +17,22 @@ export async function resolvePersona(userId: string): Promise<string> {
     postgres.communicationPattern.findMany({ where: { userId }, take: 10, orderBy: { createdAt: "desc" } }),
     postgres.behavioralTrait.findMany({ where: { userId }, orderBy: { confidence: "desc" }, take: 6 }),
   ]);
+  return renderPersonaPrompt({ profile, patterns, traits });
+}
 
+/**
+ * Pure: the persona prompt fragment, followed by the owner's fixed voice rules as
+ * their own block (see fixedRules.ts; `VOICE_FIXED_RULES=off` leaves the block out
+ * and the fragment is then exactly what it was before).
+ */
+export function renderPersonaPrompt(
+  data: PersonaPromptData,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return appendFixedVoiceRules(renderPersonaFragment(data), env);
+}
+
+function renderPersonaFragment({ profile, patterns, traits }: PersonaPromptData): string {
   // Default "Digital Twin" base if no L4 data exists
   const basePersona = {
     tone: "Professional, punchy, high-signal, zero fluff.",
