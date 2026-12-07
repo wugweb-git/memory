@@ -140,6 +140,7 @@ Secrets are AES-256-GCM encrypted (`MEMORY_ENCRYPTION_KEY`) in `scheduler_state`
 | POST | `/persona/feedback` | Persona feedback |
 | GET | `/persona/profile` | Persona profile |
 | POST | `/persona/rebuild` | Rebuild persona |
+| GET | `/persona/skill-export` | Snapshot for the wugweb-voice skill (counts, measures and rule text only) |
 | GET | `/persona/style` | Style vectors |
 | GET | `/persona/traits` | Behavioral traits |
 

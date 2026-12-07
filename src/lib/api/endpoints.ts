@@ -111,6 +111,7 @@ export const API_ENDPOINTS = {
     profile: { path: '/api/persona/profile', methods: ['GET'] as const },
     rebuild: { path: '/api/persona/rebuild', methods: ['POST'] as const },
     rollback: { path: '/api/persona/rollback', methods: ['GET', 'POST'] as const },
+    skillExport: { path: '/api/persona/skill-export', methods: ['GET'] as const },
     style: { path: '/api/persona/style', methods: ['GET'] as const },
     traits: { path: '/api/persona/traits', methods: ['GET'] as const },
   },
