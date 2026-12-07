@@ -58,6 +58,47 @@ The skill lives in the site repo: `wugweb-git/wugweb_site`, folder `.claude/skil
 | D1 | Two AI-phrase lists that differ: `src/lib/persona/fingerprint.ts` and `src/lib/provenance/detection.ts` | Report only. Merging them changes what passes the gate, so it is the owner's call |
 | D2 | The enforcer sends decision style into every writing prompt | Report only. May be intended |
 
+## Status (2026-12-07)
+
+Built on this branch in three commits (C, A, B). No migration, no schema change, no new dependency. New code lives in `src/lib/persona/voice/`.
+
+| # | State | What was built and where |
+|---|---|---|
+| A1 | Done | `GET /api/persona/skill-export` in `src/app/api/persona/skill-export/route.ts`; builder in `voice/skillExport.ts`; listed in `src/lib/api/endpoints.ts` and `docs/API_ENDPOINTS.md`. Admin-gated, GET only, read-only |
+| A2 | Done, but every count is 0 today (see finding F1) | `voice/modeMapping.ts`: `modeForPlatform` maps `OutputLog.platform`; `countModeExamples` counts. Tests in `test/hardening/voice-skill-export.test.ts` |
+| A3 | Done | `feedback` totals from `FeedbackMemory.feedbackType`, with `lastAt`. Notes are never read |
+| A4 | Done | Last 50 `PersonaEvolutionLog` entries: date, reason, confidence change only. Old and new values are never read |
+| A5 | Not done | Out of scope here. Keeping a snapshot per run needs somewhere to store it |
+| B1 | Done | `voice/fixedRules.ts`. Appended as their own block by `renderPersonaPrompt` in `src/lib/output/persona.ts` and by `loadStyleHints` in `src/lib/persona/styleHintsLoader.ts`. Switch: env `VOICE_FIXED_RULES=off` |
+| B2 | Done | `voice/modes.ts` |
+| B3 | Done | `voice/words.ts`. Candidates are questions only |
+| B4 | Done | `voice/outputCheck.ts`, `checkVoiceOutput`. Reports only; nothing calls it in the generation path |
+| B5 | Not done | Out of scope |
+| C1 | Done | `voice/confidenceStandard.ts`; tests in `test/hardening/voice-confidence-standard.test.ts` |
+| C2 | Done | Export carries `modes[].level` and `style.confidenceScore`, and a `confidence` block that names each |
+| C3 | Not done | Out of scope |
+| C4 | Unchanged | The overall figure is still written by `src/lib/persona/evolution.ts` and still shown or returned by `src/app/persona/page.tsx`, `/api/persona/profile`, `/api/persona/style`, `/api/admin/persona-health`, and used as the gate in `src/lib/persona/styleHints.ts` |
+| D1, D2 | Report only | Nothing changed |
+
+### The mode mapping
+
+Field: `OutputLog.platform`. `linkedin` is `linkedin-post`; `portfolio` is `case-study`; `behance` and `dribbble` are `captions`. Every other value (`blog`, `medium`, `memo`, `x`, `facebook`, `substack`, `other`, `cms`, `email-digest`, `export-api`, anything else) is `unmapped`: reported apart, counted toward no mode. Four of the eleven generator platforms map. The share of stored rows that fall in `unmapped` cannot be told without the database.
+
+Nine modes have no stored field that could reach them: `card`, `deck`, `carousel`, `interface`, `chat`, `email`, `formal`, `spoken`, `translated` stay at 0 whatever is stored.
+
+### Findings
+
+| # | Finding | Effect |
+|---|---|---|
+| F1 | The app's only per-piece verified-human mark is `OutputFingerprint.verifiedHuman`, and it is written only for drafts the output generator produced (`src/lib/output/generator.ts`). The shared standard says a generated draft is never an example. The owner's own text (profile bio and sections) is checked as one joined block inside the rebuild and leaves no per-piece record | The export counts a piece only when it is verified human and not model-written, so every mode reports 0 examples and low today. Generated drafts that passed the check are shown under `modeEvidence.excluded.modelGeneratedByMode`, never as examples. Real counts need a per-piece record of the owner's own writing with its kind: a new write path, and probably a migration |
+| F2 | Memory packets carry `trace.declared_author` (`self`, `external`, `unknown`) but no contamination verdict per packet, so they are not counted | Same as F1 |
+| F3 | No blind test result is stored anywhere | No mode can report high from this app |
+| F4 | `style.confidenceScore` is `null` in the export when no persona profile exists; `/api/persona/style` returns 0.5 in that case | The export does not report a figure that was never computed |
+| F5 | The export includes every behavioural trait as numbers, including the two about deciding (`execution_focus`, `analytical_depth`). The skill's import already drops them | Owner's call whether to drop them at the source |
+| F6 | With B1 on, the public chat (`/api/chat`) gets the fixed rules block even when no persona loads, because the rules do not depend on the persona | Intended; switch off with `VOICE_FIXED_RULES=off` |
+| F7 | The generator prompt still sends decision style (D2) and the two AI-phrase lists still differ (D1) | Unchanged |
+| F8 | `voice/words.ts` is a copy of the skill's `references/words.md` as read on 2026-12-07 | When the skill's lists change, this file must be changed to match |
+
 ## The snapshot shape
 
 ```json
