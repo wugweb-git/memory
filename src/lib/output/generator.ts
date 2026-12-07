@@ -1,7 +1,8 @@
 import { runTextLLM } from "../cognitive/llm";
-import { resolvePersona } from "./persona";
+import { loadPersonaContext, resolvePersona } from "./persona";
 import { postgres } from "../db/postgres";
 import { enforcePersonaStyle } from "@/lib/persona/style";
+import { draftStyleFor } from "./draft-style";
 import { persistFingerprint } from "@/lib/persona/fingerprint";
 import { summariseVoiceCheck } from "@/lib/persona/voice/reportOnly";
 import { recordProvenance } from "@/lib/provenance/ledger";
@@ -45,8 +46,11 @@ export async function generateArtifact(params: {
     throw new Error("CORE RULE VIOLATION: NO content without decision_id");
   }
 
-  // 1. Resolve Persona (L4)
-  const personaPrompt = await resolvePersona(userId);
+  // 1. Resolve Persona (L4): loaded once, used for the prompt and the style pass.
+  const persona = await loadPersonaContext(userId);
+  const personaPrompt = await resolvePersona(userId, persona);
+  const communication = (persona.profile?.communicationStyle ?? {}) as Record<string, unknown>;
+  const directness = typeof communication.directness === "number" ? communication.directness : null;
 
   // 2. Build Generation Prompt
   const prompt = `
@@ -75,8 +79,7 @@ export async function generateArtifact(params: {
   const rawContent = await runTextLLM(prompt);
   const styled = enforcePersonaStyle({
     content: rawContent,
-    confidence: 0.75,
-    style: { verbosity: platform === "memo" ? "short" : "medium", structure: platform === "memo" ? "bulleted" : "hybrid" },
+    ...draftStyleFor(platform, { confidence: persona.profile?.confidenceScore ?? 0.5, directness }),
   });
   const content = styled.content;
   const fingerprint = await persistFingerprint({ userId, text: content, sourceType: "output", sourceId: decisionId });
@@ -102,6 +105,7 @@ export async function generateArtifact(params: {
     output_id: log.id,
     content: log.content,
     platform: log.platform,
-    voice_check: voiceCheck
+    voice_check: voiceCheck,
+    style_adjustments: styled.changes,
   };
 }
