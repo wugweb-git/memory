@@ -16,6 +16,31 @@ export const BLOB_EXPIRED_GRACE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GLOBAL_CAPACITY_BYTES = Number(process.env.GLOBAL_BLOB_CAPACITY_BYTES || 100 * 1024 * 1024);
 
+/** Thrown when the buffer is at or past the hard limit. Routes map `code` to a 507 response. */
+export class BufferFullError extends Error {
+  readonly code = 'BUFFER_FULL';
+  constructor(message = 'Buffer is full (95% used). Ingestion is blocked until items are reviewed or purged.') {
+    super(message);
+    this.name = 'BufferFullError';
+  }
+}
+
+/** When a raw item expires if it was stored without an `expires_at` (rows before 21 Nov). */
+export function expiresAtFor(createdAt: Date): Date {
+  return new Date(createdAt.getTime() + BLOB_TTL_DAYS * DAY_MS);
+}
+
+/**
+ * An existing, not-expired buffer item with the same content hash, if any. Re-imports of the same
+ * payload are detected here instead of creating a second row (M1 R7).
+ */
+export async function findDuplicateBlob(hash: string, db: Pick<typeof prisma, 'blobItem'> = prisma) {
+  return db.blobItem.findFirst({
+    where: { hash, state: { not: 'expired' } },
+    select: { id: true, state: true },
+  });
+}
+
 function computeHash(content: any) {
   return crypto.createHash('sha256').update(typeof content === 'string' ? content : JSON.stringify(content)).digest('hex');
 }
@@ -30,11 +55,17 @@ export async function Push_To_Blob(packet: any) {
   const contentSize = sizeOf(raw_payload);
   const hash = computeHash(raw_payload);
 
-  const stats = await getBlobStats();
-  if (stats.usage_percent >= HARD_LIMIT_PCT) {
-    throw new Error('BLOB_STORAGE_FULL: Hard limit reached (95%). Ingestion blocked.');
+  const duplicate = await findDuplicateBlob(hash);
+  if (duplicate) {
+    return { ...duplicate, duplicate: true as const };
   }
 
+  const stats = await getBlobStats();
+  if (stats.usage_percent >= HARD_LIMIT_PCT) {
+    throw new BufferFullError();
+  }
+
+  const now = new Date();
   const item = await prisma.blobItem.create({
     data: {
       type: type || 'unknown',
@@ -45,7 +76,7 @@ export async function Push_To_Blob(packet: any) {
       size: contentSize,
       hash: hash,
       state: 'raw',
-      expires_at: new Date(Date.now() + BLOB_TTL_DAYS * DAY_MS),
+      expires_at: expiresAtFor(now),
       trace_json: trace_json || { origin: source, ingestion_path: 'api/blob/push' }
     }
   });
@@ -58,7 +89,7 @@ export async function Push_To_Blob(packet: any) {
     }
   });
 
-  return item;
+  return { ...item, duplicate: false as const };
 }
 
 export async function getBlobStats(db: Pick<typeof prisma, 'blobItem'> = prisma) {
@@ -91,7 +122,11 @@ export async function cleanupExpiredBlobItems() {
   const now = new Date();
   const result = await prisma.blobItem.updateMany({
     where: {
-      expires_at: { lte: now },
+      // Rows stored without an expiry date fall back to created_at + TTL (M1 R3).
+      OR: [
+        { expires_at: { lte: now } },
+        { expires_at: null, created_at: { lte: new Date(now.getTime() - BLOB_TTL_DAYS * DAY_MS) } },
+      ],
       // Already-expired rows are skipped so their updated_at (the purge clock) is not refreshed.
       state: { notIn: ['promoted', 'expired'] }
     },
@@ -259,33 +294,10 @@ export async function Promote_To_Memory(id: string) {
   const blob = await prisma.blobItem.findUnique({ where: { id } });
   if (!blob) throw new Error(`Blob item not found: ${id}`);
 
-  const payload: any = stripNullBytes(blob.raw_payload || {});
-  const isObj = payload && typeof payload === 'object' && !Array.isArray(payload);
-  const trace: any = (blob.trace_json as any) || {};
-  const origin = trace.origin || blob.source || 'unknown';
-  const pathStep = typeof trace.ingestion_path === 'string' ? trace.ingestion_path : 'blob/promote';
-
   const { MemoryService } = await import('./memory/service');
   const { IDENTITY_CONFIG } = await import('../config/identity');
 
-  const raw = {
-    source: blob.source || 'unknown',
-    source_id: blob.source_id || blob.id,
-    type: blob.type || 'external',
-    event_time: blob.created_at.toISOString(),
-    content: isObj ? (payload.body ?? payload.content ?? payload.text ?? payload) : payload,
-    // Surface structured fields (subject/from/...) as metadata, minus the body we promoted as content.
-    metadata: {
-      ...(isObj ? Object.fromEntries(Object.entries(payload).filter(([k]) => !['body', 'content', 'text'].includes(k))) : {}),
-      promoted_from_blob_id: blob.id,
-      blob_hash: blob.hash,
-      promotion_path: 'api/blob/promote',
-    },
-    sensitivity: isObj && payload.sensitivity === 'restricted' ? 'restricted' : undefined,
-    // normalize() spreads trace.ingestion_path, so it must be an array (blobs store a string).
-    trace: { origin, ingestion_path: [pathStep], parent_origin_id: trace.parent_origin_id || null },
-  };
-
+  const raw = intakeRawFor(blob);
   const result = await MemoryService.ingest(raw, IDENTITY_CONFIG.DEFAULT_USER_ID);
 
   if (result.status === 'FAILED') {
@@ -313,7 +325,43 @@ export async function Promote_To_Memory(id: string) {
     return updated;
   });
 
-  return { ...item, memory_packet_id: packetId, ingest_status: result.status as string };
+  return {
+    ...item,
+    memory_packet_id: packetId,
+    ingest_status: result.status as string,
+    /** Why the packet was not added (duplicate, filtered, held...). Null when it was added. */
+    reason: (result as { reason?: string | null }).reason ?? null,
+  };
+}
+
+/** The raw record a buffer item is promoted as. Shared by promotion and the intake backfill. */
+export function intakeRawFor(blob: {
+  id: string; source: string | null; source_id: string | null; type: string | null;
+  created_at: Date; hash: string; raw_payload: unknown; trace_json: unknown;
+}) {
+  const payload: any = stripNullBytes(blob.raw_payload || {});
+  const isObj = payload && typeof payload === 'object' && !Array.isArray(payload);
+  const trace: any = (blob.trace_json as any) || {};
+  const origin = trace.origin || blob.source || 'unknown';
+  const pathStep = typeof trace.ingestion_path === 'string' ? trace.ingestion_path : 'blob/promote';
+
+  return {
+    source: blob.source || 'unknown',
+    source_id: blob.source_id || blob.id,
+    type: blob.type || 'external',
+    event_time: blob.created_at.toISOString(),
+    content: isObj ? (payload.body ?? payload.content ?? payload.text ?? payload) : payload,
+    // Surface structured fields (subject/from/...) as metadata, minus the body we promoted as content.
+    metadata: {
+      ...(isObj ? Object.fromEntries(Object.entries(payload).filter(([k]) => !['body', 'content', 'text'].includes(k))) : {}),
+      promoted_from_blob_id: blob.id,
+      blob_hash: blob.hash,
+      promotion_path: 'api/blob/promote',
+    },
+    sensitivity: isObj && payload.sensitivity === 'restricted' ? 'restricted' : undefined,
+    // normalize() spreads trace.ingestion_path, so it must be an array (blobs store a string).
+    trace: { origin, ingestion_path: [pathStep], parent_origin_id: trace.parent_origin_id || null },
+  };
 }
 
 export async function bulkBlobAction({ ids, action }: { ids: string[]; action: string }) {

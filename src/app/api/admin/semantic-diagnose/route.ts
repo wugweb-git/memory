@@ -221,5 +221,30 @@ export async function POST(req: NextRequest) {
       audit_id: auditId,
       layer_2_5_status: 'FAILED'
     }, { status: 500 });
+  } finally {
+    // The audit writes only under its own TEST_AUDIT_ scope. Remove that scope when the run ends,
+    // so self-test data never outlives the run or reaches production reads (M2 R9).
+    await clearAuditScope(auditId);
+  }
+}
+
+/** Deletes everything one audit run wrote, and only that scope. PROD rows can never match. */
+export async function clearAuditScope(auditId: string): Promise<void> {
+  if (!auditId.startsWith('TEST_AUDIT_')) return;
+  try {
+    const packets = await prisma.memoryPacket.findMany({ where: { test_run_id: auditId }, select: { id: true } });
+    const ids = packets.map((p) => p.id);
+    if (ids.length > 0) {
+      await prisma.embedding.deleteMany({ where: { packet_id: { in: ids } } });
+      await prisma.signal.deleteMany({ where: { packet_id: { in: ids } } });
+      await prisma.activityStream.deleteMany({ where: { packet_id: { in: ids } } });
+      await prisma.packetRetryQueue.deleteMany({ where: { packet_id: { in: ids } } });
+      await prisma.memoryPacket.deleteMany({ where: { id: { in: ids } } });
+    }
+    await prisma.relationship.deleteMany({ where: { test_run_id: auditId } });
+    await prisma.pendingEdge.deleteMany({ where: { test_run_id: auditId } });
+    await prisma.entity.deleteMany({ where: { test_run_id: auditId } });
+  } catch (err: any) {
+    console.error('[AUDIT] scope cleanup failed:', err?.message ?? err);
   }
 }

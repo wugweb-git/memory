@@ -1,18 +1,20 @@
 import { MemoryPacket } from './types';
+import { packetText } from './normalization';
 
 export function shouldFilter(packet: MemoryPacket): { filtered: boolean; reason?: string } {
+  // Everything below measures the readable text, never the JSON wrapper around it.
+  const text = packetText(packet.content).toLowerCase();
+
   // 1. Filter out low-signal GitHub commits (e.g., typo fixes)
   if (packet.source === 'github') {
-    const description = String(packet.content?.description || '').toLowerCase();
     const lowSignalKeywords = ['typo', 'fix typo', 'formatting', 'cleanup', 'update readme'];
-    if (lowSignalKeywords.some(keyword => description.includes(keyword))) {
+    if (lowSignalKeywords.some(keyword => text.includes(keyword))) {
       return { filtered: true, reason: 'LOW_SIGNAL_COMMIT_FILTERED' };
     }
   }
 
-  // 2. Filter out empty or near-empty logs
-  const contentStr = JSON.stringify(packet.content);
-  if (!contentStr || contentStr === '{}' || contentStr.length < 10) {
+  // 2. Filter out empty or near-empty items (`{"description":""}` reads as empty)
+  if (text.length < 10) {
     return { filtered: true, reason: 'EMPTY_OR_LOW_CONTENT_FILTERED' };
   }
 

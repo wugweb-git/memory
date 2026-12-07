@@ -2,6 +2,7 @@ import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import { postgres as prisma } from '@/lib/db/postgres';
 import { Prisma } from '../../generated/postgres';
 import { addProcessingError } from './gate';
+import { packetText } from './normalization';
 import { EmbeddingStatus, ProcessingError } from './types';
 import { getEmbeddings, embeddingModelName, embedChunksTolerant, isPermanentEmbedFailure, isTransientEmbedFailure, embedRetryDelayMs, MAX_EMBED_ATTEMPTS, assertEmbeddingDimensions } from './embeddings';
 import { rerank, rerankConfigFromEnv } from './rerank';
@@ -69,9 +70,8 @@ export async function processEmbedding(packetId: string) {
       throw new Error('GATED: Packet is sensitive or not embeddable.');
     }
 
-    const contentStr = typeof packet.content === 'string' 
-      ? packet.content 
-      : JSON.stringify(packet.content);
+    // Embed the readable text, never the JSON wrapper (M2 R12).
+    const contentStr = packetText(packet.content);
 
     if (contentStr.length < 50) {
       throw new Error('LOW_SIGNAL: Content too short for meaningful embedding.');

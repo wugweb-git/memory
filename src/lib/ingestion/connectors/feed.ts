@@ -11,7 +11,8 @@ import { fetchUrl, parseFeed } from '../fetchers';
 import { getConnectorState, saveConnectorState } from './state';
 import type { SyncResult } from './types';
 
-const MAX_ITEMS = 25;
+/** Items read per feed per sync. The old cap of 25 starved busy GitHub feeds (M1 R10). */
+export const FEED_MAX_ITEMS = 100;
 
 export interface FeedSyncConfig {
   connectorId: string;
@@ -29,7 +30,7 @@ export async function syncFeed(
   let items;
   try {
     const xml = await fetchUrl(cfg.feedUrl);
-    items = parseFeed(xml).slice(0, MAX_ITEMS);
+    items = parseFeed(xml).slice(0, FEED_MAX_ITEMS);
   } catch (err: any) {
     const error = `fetch/parse: ${err?.message ?? String(err)}`;
     await saveConnectorState(cfg.connectorId, {
@@ -82,6 +83,14 @@ export async function syncFeed(
         received_at: new Date().toISOString(),
       },
     });
+
+    if (item.duplicate) {
+      // Same payload already in the buffer: count it once, never create a second row (M1 R7).
+      seen.add(entry.url);
+      newlySeen.push(entry.url);
+      skipped++;
+      continue;
+    }
 
     if (opts.autoPromote && item?.id) {
       // Best-effort — a promotion failure shouldn't lose the buffered item.

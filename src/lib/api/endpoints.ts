@@ -34,6 +34,7 @@ export const API_ENDPOINTS = {
     recommendationHealth: { path: '/api/admin/recommendation-health', methods: ['GET'] as const },
     systemHealth: { path: '/api/admin/system-health', methods: ['GET'] as const },
     checklist: { path: '/api/admin/checklist', methods: ['GET', 'PATCH'] as const },
+    backfillIntake: { path: '/api/admin/memory/backfill-intake', methods: ['POST'] as const },
   },
   analytics: {
     content: { path: '/api/analytics/content', methods: ['GET'] as const },

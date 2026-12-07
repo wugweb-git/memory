@@ -26,6 +26,7 @@ Base path: `/api`. All routes use App Router unless noted.
 | Method | Path | Purpose |
 |--------|------|---------|
 | POST | `/admin/seed` | Seed profile sections + integration sources |
+| POST | `/admin/memory/backfill-intake` | Repair intake packets: dry run by default, `?apply=1` writes, 100 rows per call |
 | POST | `/admin/diagnose` | L1 memory validation suite |
 | GET | `/admin/sandbox-test` | Sandbox status (disabled placeholder) |
 | POST | `/admin/semantic-diagnose` | Semantic/graph audit suite |
