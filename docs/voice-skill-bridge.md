@@ -114,6 +114,18 @@ The owner answered "ok" to each open question from the review of this branch.
 
 Also fixed from the review: V-04 now uses the skill's wording ("A claim needs a screen, a sourced number or a named fact"), and the loader test checks behaviour instead of matching source text.
 
+### Owner rulings (2026-12-07), second set
+
+Given by the owner through a choice dialog after the review of the merged bridge against the approved boundary.
+
+| Question | Ruling | Effect |
+|---|---|---|
+| Old stored snapshots still hold the overall persona confidence. What happens to them? | Clear the figure in old rows | `scripts/clear-snapshot-overall-confidence.ts`, run by the owner. Dry run by default; `--write` removes `style.confidenceScore`, `confidence.overallPersonaScore` and each timeline `confidenceDelta` from the stored JSON and nothing else. The pure function is `voice/snapshotScrub.ts` |
+| Should the app drop a persona line when a confirmed voice rule covers the same point? | Yes, the confirmed rule wins in code | `voice/precedence.ts` maps a point to its rule: active voice V-10, sentence length V-08, plain words V-09, jargon V-12, filler V-05, motivational language V-16. While the fixed rules block is on, the persona block, the empty-persona fallback, the generator's own rule list (`output/draft-rules.ts`) and the chat hints leave out their line on a covered point. With `VOICE_FIXED_RULES=off` nothing is covered and every prompt is as it was |
+| The model-written voice words (`synthesis.voice`) go into drafts as "Write like someone who is...". Keep them? | Hold them until I rule | One switch, `PERSONA_VOICE_WORDS_IN_PROMPTS` in `voice/precedence.ts`, off. The words stay on the persona page and in the export as candidates, and are left out of draft prompts and chat hints |
+
+Not changed by this set: the generator lines "Adopt the user's voice PERFECTLY" and "DIRECT, high-signal tone", and the persona line "Lead with the action. Use imperative verbs.", because no confirmed rule covers the same point word for word. V-15 (tone) and V-07 (answer first) sit close to them; whether they cover them is the owner's call.
+
 ## The snapshot shape
 
 ```json
