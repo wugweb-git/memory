@@ -98,6 +98,7 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
         <div className="border-2 border-dashed border-border-primary rounded-xl min-h-40 px-4 py-6 flex flex-col items-center justify-center gap-3 hover:border-accent/50 hover:bg-accent/5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent transition-colors cursor-pointer relative group">
           <input
             type="file"
+            name="file"
             aria-label="Choose a file to upload to memory"
             aria-describedby={status === 'error' ? 'upload-msg' : undefined}
             accept=".pdf,.txt,.md,.html,.htm,.json,.csv,.docx"
@@ -136,7 +137,7 @@ export default function ManualUpload({ onComplete, heading = 'h3' }: { onComplet
                 <span>{progress}%</span>
               </div>
               <div role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
-                <div className="h-full bg-accent motion-safe:transition-all motion-safe:duration-200" style={{ width: `${progress}%` }} />
+                <div className="h-full bg-accent motion-safe:transition-[width] motion-safe:duration-200" style={{ width: `${progress}%` }} />
               </div>
             </div>
           )}

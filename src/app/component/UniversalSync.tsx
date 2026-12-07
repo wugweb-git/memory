@@ -64,7 +64,7 @@ export const UniversalSync = ({ onCaptured }: { onCaptured?: () => void }) => {
     try {
       href = parseLinkUrl(url).href;
     } catch {
-      toast.error('Enter a valid web address.');
+      toast.error('Enter a valid web address, for example https://example.com.');
       return;
     }
     setBusy(true);
@@ -77,14 +77,14 @@ export const UniversalSync = ({ onCaptured }: { onCaptured?: () => void }) => {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || err.error || 'Could not add this link.');
+        throw new Error(err.message || err.error || 'Could not add this link. Try again, or check the address.');
       }
       toast.success('Link fetched and added to the buffer for review.');
       setUrl('');
       onCaptured?.();
       await loadLinks();
     } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : 'Could not add this link.');
+      toast.error(e instanceof Error ? e.message : 'Could not add this link. Try again, or check the address.');
     } finally {
       setBusy(false);
     }
@@ -105,12 +105,13 @@ export const UniversalSync = ({ onCaptured }: { onCaptured?: () => void }) => {
           <label htmlFor="link-url" className="sr-only">Web address</label>
           <input
             id="link-url"
+            name="url"
             type="url"
             inputMode="url"
             autoComplete="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://"
+            placeholder="https://example.com/article…"
             className="min-h-11 w-full rounded-xl border border-border-primary bg-bg-primary px-4 text-base text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
         </div>
@@ -120,7 +121,7 @@ export const UniversalSync = ({ onCaptured }: { onCaptured?: () => void }) => {
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
         >
           {busy && <Loader2 aria-hidden="true" size={16} className="motion-safe:animate-spin" />}
-          {busy ? 'Fetching' : 'Add link'}
+          {busy ? 'Fetching…' : 'Add link'}
         </button>
       </form>
 

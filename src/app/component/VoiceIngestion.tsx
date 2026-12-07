@@ -35,6 +35,14 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
   // Stop the microphone if the panel unmounts mid-recording.
   useEffect(() => () => recognitionRef.current?.abort(), []);
 
+  // Warn before leaving the page with an unsaved note.
+  useEffect(() => {
+    if (!text.trim()) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [text]);
+
   const startRecording = () => {
     setVoiceError(null);
     try {
@@ -132,11 +140,13 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
         <label htmlFor="note-text" className="block text-sm font-medium text-text-primary">Your note</label>
         <textarea
           id="note-text"
+          name="note"
+          autoComplete="off"
           value={text}
           rows={5}
           onChange={(e) => { setText(e.target.value); setFromVoice(false); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save(); }}
-          placeholder="Type a note"
+          placeholder="Type a note, for example: call the dentist on Friday…"
           className="mt-2 w-full resize-y rounded-xl border border-border-primary bg-bg-primary px-4 py-3 text-base text-text-primary placeholder:text-text-tertiary focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </div>
@@ -147,7 +157,6 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
           onClick={toggleRecording}
           disabled={!SUPPORTED || saving}
           aria-pressed={recording}
-          aria-label={recording ? 'Stop recording' : 'Start voice input'}
           className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
             recording
               ? 'border-danger text-danger'
@@ -164,7 +173,7 @@ export const VoiceIngestion = ({ onCaptured }: { onCaptured?: () => void }) => {
           className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl bg-text-primary px-5 text-sm font-semibold text-bg-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50"
         >
           {saving && <Loader2 aria-hidden="true" size={16} className="motion-safe:animate-spin" />}
-          {saving ? 'Saving' : 'Save note'}
+          {saving ? 'Saving…' : 'Save note'}
         </button>
       </div>
 
