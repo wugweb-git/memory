@@ -23,3 +23,16 @@ export function mapVectorHits(
   }
   return out;
 }
+
+/**
+ * Per-word search: every word of the query must appear in the text (case-insensitive, any order).
+ * A two-word query matches an object that holds both words, however far apart they sit.
+ */
+export function matchWords<T extends { text: string }>(query: string, corpus: T[]): T[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return corpus.filter((c) => {
+    const text = c.text.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}

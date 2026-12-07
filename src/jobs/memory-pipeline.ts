@@ -34,6 +34,8 @@ import {
 const PIPELINE_BUDGET_MS = 50_000;
 const EMBED_MIN_REMAINING_MS = 12_000;
 const SEMANTIC_MIN_REMAINING_MS = 25_000;
+/** Fallback packets re-read by the model per run, when ingest budget is left (R10). */
+const SEMANTIC_UPGRADES_PER_RUN = 3;
 const L2_MIN_REMAINING_MS = 5_000;
 const INTEL_MIN_REMAINING_MS = 4_000;
 
@@ -100,9 +102,16 @@ export async function clearStaleLocks(now = new Date()) {
   return { cleared: cleared.count, resetProcessing: stuck.count, staleProcessing, staleSemantic };
 }
 
+/** Packets embedded per run. `EMBED_BATCH_SIZE` overrides; the deadline guard still stops a slow run early. */
+export function embedBatchSize(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number.parseInt(env.EMBED_BATCH_SIZE ?? '', 10);
+  if (Number.isFinite(n) && n > 0) return Math.min(n, 100);
+  return 24;
+}
+
 /** L1 — embeds pending memory packets (priority: fresh > backlog, capped batch). */
 export async function runEmbeddingWorker(
-  batchSize = process.env.OPENROUTER_API_KEY ? 8 : 20,
+  batchSize = embedBatchSize(),
   deadline = Infinity,
 ) {
   const config = await SettingsController.getSettings();
@@ -270,13 +279,23 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
         });
         continue;
       }
+      if (result.skipped) {
+        // An empty packet has nothing to extract. It is recorded as skipped and never retried.
+        await prisma.memoryPacket.update({
+          where: { id: packet.id },
+          data: { semantic_status: 'skipped', semantic_attempt_count: 0, semantic_next_retry_at: null, retry_classification: result.reason ?? null },
+        });
+        completed += 1;
+        continue;
+      }
       await prisma.memoryPacket.update({
         where: { id: packet.id },
         data: {
           semantic_status: result.fallback ? 'partial' : 'complete',
           semantic_attempt_count: 0,
           semantic_next_retry_at: null,
-          retry_classification: null,
+          // A fallback records why: `llm_unavailable` means the upgrade pass should try again later.
+          retry_classification: result.fallback ? (result.reason ?? null) : null,
         },
       });
       completed += 1;
@@ -288,7 +307,41 @@ export async function runL25Processing(batchSize = 20, deadline = Infinity) {
       });
     }
   }
-  return { scanned: targets.length, completed, failed };
+
+  // R10 upgrade: fallback packets are re-read by the model while ingest budget is left. A budget skip
+  // or rate limit (`llm_unavailable`) stops the pass; the packet keeps its fallback and waits.
+  let upgraded = 0;
+  const partials = await prisma.memoryPacket.findMany({
+    where: { processing_status: 'complete', semantic_status: 'partial', status: 'active' },
+    orderBy: [{ priority: 'desc' }, { ingestion_time: 'desc' }],
+    take: SEMANTIC_UPGRADES_PER_RUN,
+  });
+  for (const packet of partials) {
+    if (deadline - Date.now() < SEMANTIC_MIN_REMAINING_MS) break;
+    let result: Awaited<ReturnType<typeof SemanticEngine.processSemantic>> | null = null;
+    try {
+      result = await withDeadline(
+        SemanticEngine.processSemantic(packet.id, { testRunId: 'PROD', allowFallback: false }),
+        deadline,
+        `l25-upgrade ${packet.id}`,
+      );
+    } catch {
+      break;
+    }
+    if (result.success && result.upgraded) {
+      await prisma.memoryPacket.update({
+        where: { id: packet.id },
+        data: { semantic_status: 'complete', retry_classification: null },
+      });
+      upgraded += 1;
+      continue;
+    }
+    if (result.reason === 'llm_unavailable') {
+      await prisma.memoryPacket.update({ where: { id: packet.id }, data: { retry_classification: 'llm_unavailable' } });
+      break;
+    }
+  }
+  return { scanned: targets.length, completed, failed, upgraded };
 }
 
 /**

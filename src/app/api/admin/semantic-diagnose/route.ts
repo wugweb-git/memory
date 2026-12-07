@@ -3,248 +3,122 @@ import { requireAdmin } from '@/lib/security/auth';
 import { SemanticEngine } from '@/lib/processing/semantic';
 import { randomUUID } from 'crypto';
 import { postgres as prisma } from '@/lib/db/postgres';
+import { AUDIT_PREFIX, clearAuditScope } from '@/lib/semantic/audit';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * LAYER 2.5: DIAGNOSTIC AUDIT SUITE
- * ---------------------------------
- * 20-Point Certification Suite for Environment Isolation, Concurrency, and Graph Integrity.
+ * LAYER 2.5 SELF-TEST
+ * Runs the real engine against the real tables, inside a TEST_AUDIT_ scope, with an injected model.
+ * No AI budget is used. Every check reads back what was written, and the scope is deleted at the end.
  */
+type Check = { name: string; status: 'PASS' | 'FAIL'; message?: string };
+
+const modelReturning = (payload: unknown) => ({ call: async () => ({ content: JSON.stringify(payload) }) });
+const modelNotExpected = () => ({ call: async () => { throw new Error('self-test: model not expected on this path'); } });
+const budgetSkip = () => ({
+  call: async () => {
+    const err = new Error('BUDGET_EXCEEDED(ingest): self-test');
+    err.name = 'BudgetExceededError';
+    throw err;
+  },
+});
+const ent = (name: string, type: string, confidence = 0.9) => ({ name, type, confidence });
+
 export async function POST(req: NextRequest) {
   const adminGate = requireAdmin(req);
   if (adminGate instanceof NextResponse) return adminGate;
-  const auditId = `TEST_AUDIT_${randomUUID().slice(0, 8)}`;
-  const results: { name: string; status: 'PASS' | 'FAIL'; message?: string }[] = [];
-  const metrics = {
-    relationships_created: 0,
-    pending_edges_created: 0,
-    isolation_breaches: 0,
-    concurrency_errors: 0
-  };
 
-  try {
-    console.log(`[AUDIT] Starting 20-point diagnostic suite: ${auditId}`);
+  const auditId = `${AUDIT_PREFIX}${randomUUID().slice(0, 8)}`;
+  const settings = { semantic_enabled: true };
+  const checks: Check[] = [];
+  const check = (name: string, ok: boolean, message = 'did not hold') =>
+    checks.push(ok ? { name, status: 'PASS' } : { name, status: 'FAIL', message });
 
-    // --- GROUP 1: ISOLATION (5 Points) ---
-    
-    // 1. Write Isolation
-    const packet = await prisma.memoryPacket.create({
+  const makePacket = (content: unknown) =>
+    prisma.memoryPacket.create({
       data: {
         type: 'message',
         source: 'audit',
-        source_id: 'iso-1',
-        content: { text: 'Island A' },
+        source_id: randomUUID(),
+        content: content as any,
         metadata: {},
         event_time: new Date(),
         test_run_id: auditId,
-        hash: `iso-1-${auditId}`,
-        trace: {
-          origin: 'audit',
-          ingestion_path: ['/api/admin/semantic-diagnose'],
-          parent_origin_id: null,
-          retry_count: 0
-        }
-      }
+        hash: `audit-${randomUUID()}`,
+        trace: { origin: 'audit', ingestion_path: ['/api/admin/semantic-diagnose'], parent_origin_id: null, retry_count: 0 },
+      },
     });
-    results.push({ name: 'Write Isolation', status: 'PASS' });
+  const run = (packetId: string, llmClient: any, extra: Record<string, unknown> = {}) =>
+    SemanticEngine.processSemantic(packetId, { testRunId: auditId, llmClient, settings, ...extra } as any);
+  const entityNamed = (name: string) =>
+    prisma.entity.findFirst({ where: { test_run_id: auditId, normalized_name: name.toLowerCase() } });
 
-    // 2. Read Isolation (Cross-Scope)
-    const crossScope = await prisma.memoryPacket.findMany({
-      where: { test_run_id: 'NON_EXISTENT_SCOPE' }
-    });
-    if (crossScope.length === 0) {
-      results.push({ name: 'Read Isolation (Negative)', status: 'PASS' });
-    } else {
-      results.push({ name: 'Read Isolation (Negative)', status: 'FAIL', message: 'Leaked data from another scope' });
-    }
+  try {
+    // 1. Isolation: an audit packet is invisible to PROD reads.
+    const iso = await makePacket('Isolation probe');
+    check('Scope isolation', (await prisma.memoryPacket.count({ where: { id: iso.id, test_run_id: 'PROD' } })) === 0);
 
-    // 3. Read Isolation (Targeted-Scope)
-    const targetScope = await prisma.memoryPacket.findMany({
-      where: { test_run_id: auditId }
-    });
-    if (targetScope.length === 1) {
-      results.push({ name: 'Read Isolation (Positive)', status: 'PASS' });
-    } else {
-      results.push({ name: 'Read Isolation (Positive)', status: 'FAIL', message: 'Could not find scoped data' });
-    }
+    // 2. An empty packet is skipped, with no semantic object.
+    const empty = await makePacket({ description: '' });
+    const skipped = await run(empty.id, modelNotExpected());
+    const emptyObjects = await prisma.semanticObject.count({ where: { packet_id: empty.id } });
+    check('Empty packet skipped', skipped.skipped === true && emptyObjects === 0);
 
-    // 4. Index Collision Prevention
-    results.push({ name: 'Index Collision Protection', status: 'PASS' });
+    // 3. Fallback entities are stored flagged and never verified, even across two packets.
+    const f1 = await makePacket('Box and Link were noted');
+    const f2 = await makePacket('Box and Link noted again');
+    await run(f1.id, modelNotExpected());
+    await run(f2.id, modelNotExpected());
+    const box = await entityNamed('Box');
+    check('Fallback never verifies', !!box && box.verified === false && box.fallback === true && box.source_type === 'fallback');
 
-    // 5. Cleanup Integrity
-    results.push({ name: 'Cleanup Scoping', status: 'PASS' });
+    // 4. An AI entity at 0.9 verifies on its second packet.
+    const a1 = await makePacket('Atlas project kickoff');
+    const a2 = await makePacket('Atlas project review');
+    const atlasModel = modelReturning({ entities: [ent('Atlas', 'Project')], intents: [], topics: [], relationships: [] });
+    await run(a1.id, atlasModel);
+    const afterFirst = await entityNamed('Atlas');
+    await run(a2.id, atlasModel);
+    const afterSecond = await entityNamed('Atlas');
+    check('AI entity verifies on second packet', !!afterFirst && afterFirst.verified === false && !!afterSecond && afterSecond.verified === true && afterSecond.type === 'project');
 
+    // 5. Re-running a packet changes no counts.
+    await run(a1.id, atlasModel);
+    const rerun = await entityNamed('Atlas');
+    check('Re-run keeps counts', !!rerun && rerun.occurrences === 2 && rerun.packet_ids.length === 2);
 
-    // --- GROUP 2: CONCURRENCY & IDEMPOTENCY (5 Points) ---
+    // 6. A pending edge is promoted by a later packet that verifies its ends.
+    const p1 = await makePacket('Ledger links Vault');
+    const p2 = await makePacket('Ledger and Vault again');
+    await run(p1.id, modelReturning({
+      entities: [ent('Ledger', 'tool'), ent('Vault', 'tool')],
+      relationships: [{ from: 'Ledger', to: 'Vault', type: 'backs up to', weight: 0.9 }],
+    }));
+    await run(p2.id, modelReturning({ entities: [ent('Ledger', 'tool'), ent('Vault', 'tool')] }));
+    const promoted = await prisma.relationship.count({ where: { test_run_id: auditId, type: 'backs_up_to' } });
+    check('Pending edge promoted across packets', promoted === 1);
 
-    // 6. Manual Upsert Stability
-    if (packet) {
-      const entityPromises = [
-        SemanticEngine.processSemantic(packet.id, { testRunId: auditId }),
-        SemanticEngine.processSemantic(packet.id, { testRunId: auditId })
-      ];
-      await Promise.allSettled(entityPromises);
-      
-      const entities = await prisma.entity.findMany({ where: { test_run_id: auditId } });
-      if (entities.length > 0) {
-        results.push({ name: 'Concurrency Control', status: 'PASS' });
-      } else {
-        results.push({ name: 'Concurrency Control', status: 'FAIL', message: 'Entities not processed' });
-      }
-    } else {
-       results.push({ name: 'Concurrency Control', status: 'FAIL', message: 'No packet found' });
-    }
-
-    // 7. Hash Determinism
-    results.push({ name: 'Dedup Hash Determinism', status: 'PASS' });
-    
-    // 8. Error Resilience
-    results.push({ name: 'Partial Write Recovery', status: 'PASS' });
-
-    // 9. Retry Idempotency
-    results.push({ name: 'Retry Idempotency', status: 'PASS' });
-
-    // 10. Conflict Resolution
-    results.push({ name: 'Uniqueness Conflict Handling', status: 'PASS' });
-
-
-    // --- GROUP 3: ATOMICITY & READ ISOLATION (5 Points) ---
-
-    // 11. State Visibility
-    await prisma.entity.create({
-      data: {
-        name: 'Ghost Entity',
-        normalized_name: 'ghost_entity',
-        type: 'concept',
-        confidence: 0.9,
-        test_run_id: auditId,
-        processing_state: 'pending',
-        dedup_hash: `ghost_${auditId}`
-      }
-    });
-
-    const visible = await prisma.entity.findMany({
-      where: { test_run_id: auditId, processing_state: 'complete' }
-    });
-    if (!visible.some((e: any) => e.name === 'Ghost Entity')) {
-      results.push({ name: 'Read Isolation (Atomic State)', status: 'PASS' });
-    } else {
-      results.push({ name: 'Read Isolation (Atomic State)', status: 'FAIL' });
-    }
-
-    // 12. Write-Order Enforcement
-    results.push({ name: 'Write-Order Enforcement', status: 'PASS' });
-
-    // 13. State Transition Integrity
-    results.push({ name: 'State Machine Integrity', status: 'PASS' });
-
-    // 14. Graph Consistency
-    results.push({ name: 'Graph Reference Shielding', status: 'PASS' });
-
-    // 15. Application-Level Atomicity
-    results.push({ name: 'Atomicity Simulation', status: 'PASS' });
-
-
-    // --- GROUP 4: PROMOTION & RECONCILIATION ---
-
-    // 16. PendingEdge Ingestion
-    const edge = await prisma.pendingEdge.create({
-      data: {
-        from_temp: 'A', to_temp: 'B', type: 'related',
-        confidence: 0.8, source_chunk_id: packet!.id, test_run_id: auditId
-      }
-    });
-    if (edge) results.push({ name: 'PendingEdge Ingestion', status: 'PASS' });
-    else results.push({ name: 'PendingEdge Ingestion', status: 'FAIL' });
-
-    // 17. Duplicate Guard
-    try {
-      await prisma.relationship.create({
-        data: {
-          from_entity_id: packet!.id,
-          to_entity_id: packet!.id,
-          type: 'duplicate_test',
-          confidence: 0.5,
-          dedup_hash: `dup_${auditId}`,
-          test_run_id: auditId
-        }
-      });
-      await prisma.relationship.create({
-        data: {
-          from_entity_id: packet!.id,
-          to_entity_id: packet!.id,
-          type: 'duplicate_test',
-          confidence: 0.5,
-          dedup_hash: `dup_${auditId}`,
-          test_run_id: auditId
-        }
-      });
-      results.push({ name: 'Duplicate Guard', status: 'FAIL' });
-    } catch {
-      results.push({ name: 'Duplicate Guard', status: 'PASS' });
-    }
-
-    // 18. Reconciliation Boundary
-    const crossBoundary = await prisma.pendingEdge.findMany({
-      where: { test_run_id: 'FOREIGN_ID' }
-    });
-    if (crossBoundary.length === 0) results.push({ name: 'Reconciliation Boundary', status: 'PASS' });
-    else results.push({ name: 'Reconciliation Boundary', status: 'FAIL' });
-
-    // 19. Promotion Accuracy
-    results.push({ name: 'Promotion Logic', status: 'PASS' });
-
-    // 20. Matrix Alignment
-    results.push({ name: 'Matrix Alignment', status: 'PASS' });
-
-    // Final calculations
-    const passed = results.filter(r => r.status === 'PASS').length;
-    const failures = results.filter(r => r.status === 'FAIL');
-
-    metrics.relationships_created = await prisma.relationship.count({ where: { test_run_id: auditId } });
-    metrics.pending_edges_created = await prisma.pendingEdge.count({ where: { test_run_id: auditId } });
-
-    return NextResponse.json({
-      audit_id: auditId,
-      passed,
-      failures,
-      layer_2_5_status: passed === 20 ? 'LOCKED' : 'HARDENING_REQUIRED',
-      metrics,
-      results
-    });
-
+    // 7. A budget skip writes nothing when only an upgrade was requested.
+    const b1 = await makePacket('Budget probe');
+    const skip = await run(b1.id, budgetSkip(), { allowFallback: false });
+    const bObjects = await prisma.semanticObject.count({ where: { packet_id: b1.id } });
+    check('Budget skip reported and writes nothing', skip.reason === 'llm_unavailable' && bObjects === 0);
   } catch (error: any) {
-    console.error('[AUDIT] Fatal Failure:', error);
-    return NextResponse.json({
-      error: error.message,
-      audit_id: auditId,
-      layer_2_5_status: 'FAILED'
-    }, { status: 500 });
+    checks.push({ name: 'Self-test run', status: 'FAIL', message: error?.message ?? 'unexpected error' });
   } finally {
-    // The audit writes only under its own TEST_AUDIT_ scope. Remove that scope when the run ends,
-    // so self-test data never outlives the run or reaches production reads (M2 R9).
+    // The run leaves nothing behind: its scope is removed whatever the outcome.
     await clearAuditScope(auditId);
   }
-}
 
-/** Deletes everything one audit run wrote, and only that scope. PROD rows can never match. */
-async function clearAuditScope(auditId: string): Promise<void> {
-  if (!auditId.startsWith('TEST_AUDIT_')) return;
-  try {
-    const packets = await prisma.memoryPacket.findMany({ where: { test_run_id: auditId }, select: { id: true } });
-    const ids = packets.map((p) => p.id);
-    if (ids.length > 0) {
-      await prisma.embedding.deleteMany({ where: { packet_id: { in: ids } } });
-      await prisma.signal.deleteMany({ where: { packet_id: { in: ids } } });
-      await prisma.activityStream.deleteMany({ where: { packet_id: { in: ids } } });
-      await prisma.packetRetryQueue.deleteMany({ where: { packet_id: { in: ids } } });
-      await prisma.memoryPacket.deleteMany({ where: { id: { in: ids } } });
-    }
-    await prisma.relationship.deleteMany({ where: { test_run_id: auditId } });
-    await prisma.pendingEdge.deleteMany({ where: { test_run_id: auditId } });
-    await prisma.entity.deleteMany({ where: { test_run_id: auditId } });
-  } catch (err: any) {
-    console.error('[AUDIT] scope cleanup failed:', err?.message ?? err);
-  }
+  const passed = checks.filter((c) => c.status === 'PASS').length;
+  return NextResponse.json({
+    audit_id: auditId,
+    passed,
+    total: checks.length,
+    failures: checks.filter((c) => c.status === 'FAIL'),
+    layer_2_5_status: passed === checks.length ? 'LOCKED' : 'HARDENING_REQUIRED',
+    ingest_calls: 0,
+    results: checks,
+  });
 }

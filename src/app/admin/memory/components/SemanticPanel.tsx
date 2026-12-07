@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Layers, Fingerprint, Share2, Zap, ShieldCheck, ShieldAlert } from 'lucide-react';
 
 interface Entity {
@@ -18,9 +18,11 @@ interface Relationship {
 }
 
 interface SemanticData {
+  packet_id?: string;
   entities: Entity[];
   intents: Array<{ intent: string; confidence: number }>;
-  topics: Array<{ topic: string; confidence: number }>;
+  /** Stored as { name, confidence } by the engine. */
+  topics: Array<{ name: string; confidence: number }>;
   relationships?: Relationship[];
   verification_status: string;
   fallback: boolean;
@@ -33,6 +35,20 @@ interface SemanticPanelProps {
 }
 
 export function SemanticPanel({ data, loading }: SemanticPanelProps) {
+  // The packet's relationships are not part of the semantic object, so they load from their own route.
+  const packetId = data?.packet_id;
+  const [fetched, setFetched] = useState<Relationship[] | null>(null);
+  useEffect(() => {
+    setFetched(null);
+    if (!packetId) return;
+    let cancelled = false;
+    fetch(`/api/semantic/packet?packet_id=${encodeURIComponent(packetId)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('relationships unavailable'))))
+      .then((d) => { if (!cancelled) setFetched(Array.isArray(d?.relationships) ? d.relationships : []); })
+      .catch(() => { if (!cancelled) setFetched([]); });
+    return () => { cancelled = true; };
+  }, [packetId]);
+
   if (loading) {
     return (
       <div role="status" aria-label="Loading semantic enrichment" className="h-64 bg-bg-secondary animate-pulse motion-reduce:animate-none rounded-lg border border-border-secondary" />
@@ -51,6 +67,7 @@ export function SemanticPanel({ data, loading }: SemanticPanelProps) {
   const entities = data.entities ?? [];
   const intents = data.intents ?? [];
   const topics = data.topics ?? [];
+  const relationships = data.relationships ?? fetched ?? [];
 
   return (
     <div className="space-y-6">
@@ -113,7 +130,7 @@ export function SemanticPanel({ data, loading }: SemanticPanelProps) {
                 ))}
                 {topics.map((topic, i) => (
                   <li key={`topic-${i}`} className="px-2 py-0.5 rounded border border-border-secondary text-text-secondary bg-bg-secondary text-xs font-bold">
-                    <span className="sr-only">Topic: </span># {topic.topic}
+                    <span className="sr-only">Topic: </span># {topic.name}
                   </li>
                 ))}
               </ul>
@@ -126,9 +143,9 @@ export function SemanticPanel({ data, loading }: SemanticPanelProps) {
               Relationships
             </h4>
             <div className="p-3 bg-bg-primary border border-border-secondary rounded-xl min-h-[120px]">
-              {data.relationships && data.relationships.length > 0 ? (
+              {relationships.length > 0 ? (
                 <ul className="space-y-3 pt-1">
-                  {data.relationships.map((rel, i) => (
+                  {relationships.map((rel, i) => (
                     <li key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-tertiary">
                       <span className="text-text-primary font-bold break-words">{rel.from}</span>
                       <span aria-hidden="true">→</span>

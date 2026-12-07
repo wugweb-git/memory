@@ -1,25 +1,42 @@
 import { NextResponse } from "next/server";
 import { postgres as prisma } from "@/lib/db/postgres";
-import { buildSemanticTimeline } from "@/lib/semantic/timeline";
+import { buildSemanticTimeline, type TimelineEvent } from "@/lib/semantic/timeline";
 
 export const dynamic = "force-dynamic";
 
+/** The L2.5 timeline: when packets were analysed, and when entities were last seen. Oldest first. */
 export async function GET() {
-  const [activities, signals] = await Promise.all([
-    prisma.activityStream.findMany({ orderBy: { timestamp: "desc" }, take: 40 }),
-    prisma.signal.findMany({ orderBy: { timestamp: "desc" }, take: 40, where: { processing_state: "complete" } }),
+  const [objects, entities] = await Promise.all([
+    prisma.semanticObject.findMany({
+      where: { test_run_id: "PROD" },
+      orderBy: { timestamp: "desc" },
+      take: 40,
+      select: { packet_id: true, fallback: true, timestamp: true, entities: true },
+    }),
+    prisma.entity.findMany({
+      where: { test_run_id: "PROD", processing_state: "complete" },
+      orderBy: { last_seen: "desc" },
+      take: 40,
+      select: { name: true, type: true, verified: true, last_seen: true },
+    }),
   ]);
 
-  const events = [
-    ...activities.map((a) => ({
-      at: new Date(a.timestamp).toISOString(),
-      type: a.activity_type,
-      label: `activity:${a.activity_type}`,
-    })),
-    ...signals.map((s) => ({
-      at: new Date(s.timestamp).toISOString(),
-      type: s.type,
-      label: `signal:${s.category}`,
+  const events: TimelineEvent[] = [
+    ...objects.map((o) => {
+      const count = Array.isArray(o.entities) ? o.entities.length : 0;
+      return {
+        at: new Date(o.timestamp).toISOString(),
+        type: o.fallback ? "fallback" : "model",
+        label: "packet analysed",
+        detail: `${count} ${count === 1 ? "entity" : "entities"}, ${o.fallback ? "rule-based" : "model"}`,
+        packet_id: o.packet_id,
+      };
+    }),
+    ...entities.map((e) => ({
+      at: new Date(e.last_seen).toISOString(),
+      type: e.verified ? "verified" : "unverified",
+      label: "entity seen",
+      detail: `${e.name} (${e.type})`,
     })),
   ];
 
