@@ -68,8 +68,10 @@ export function readLabelCell(cell: string): { label: VoiceRuleLabel; source: st
 }
 
 function candidateStatus(status: string): VoiceRuleStatus {
-  if (/^rejected/i.test(status)) return 'rejected';
-  if (/^nothing to rule on/i.test(status)) return 'covered';
+  // "No for now" is the owner's no until he says otherwise, so it is never asked again.
+  if (/^(rejected|no for now)/i.test(status)) return 'rejected';
+  // Confirmed as a V rule, accepted as a method, or already covered: nothing left to ask.
+  if (/^(nothing to rule on|confirmed|accepted)/i.test(status)) return 'covered';
   return 'open';
 }
 
@@ -230,7 +232,10 @@ export function buildVoiceRegistry(snap: SkillSnapshot, recordedOn: string): Voi
       label: 'candidate',
       source: `wugweb-voice ${snap.version}, corpus.md "Proposals, not rulings": ${p.source}`,
       ...recorded(DATE.test(p.date) ? p.date : null),
-      status: 'open',
+      // A proposal the owner accepted is settled: the ruling that names it says so.
+      status: snap.rulings.some((r) => new RegExp(`\\b${p.id}\\b`).test(`${r.said} ${r.effect}`) && /accepted/i.test(r.said))
+        ? 'covered'
+        : 'open',
     });
   }
 

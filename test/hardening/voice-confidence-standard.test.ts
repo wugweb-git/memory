@@ -54,13 +54,14 @@ describe('shared voice confidence standard', () => {
   });
 });
 
-describe('the twelve kinds of piece', () => {
+describe('the sixteen kinds of piece', () => {
   it('has the same keys, in the same order, as the voice skill', () => {
     assert.deepEqual(VOICE_MODE_KEYS, [
       'case-study', 'card', 'deck', 'linkedin-post', 'carousel', 'captions',
-      'interface', 'chat', 'email', 'formal', 'spoken', 'translated',
+      'interface', 'chat', 'email', 'formal', 'spoken',
+      'service-page', 'one-liner', 'critique', 'strategic', 'translated',
     ]);
-    assert.equal(new Set(VOICE_MODE_KEYS).size, 12);
+    assert.equal(new Set(VOICE_MODE_KEYS).size, 16);
     assert.ok(VOICE_MODES.every((m) => m.name.length > 0));
   });
 

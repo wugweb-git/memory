@@ -113,7 +113,7 @@ describe('skill export snapshot', () => {
     assert.equal(snap.confidence.overallPersonaScore.value, 0.98);
     assert.equal(snap.confidence.overallPersonaScore.field, 'style.confidenceScore');
     assert.equal(snap.confidence.perMode.field, 'modes[].level');
-    assert.equal(snap.rules.length, 6);
+    assert.equal(snap.rules.length, 18);
   });
 
   it('never carries raw text, bioSummary, strengths or decisionStyle', async () => {

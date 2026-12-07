@@ -30,8 +30,10 @@ const FULL = {
 };
 
 describe('fixed owner rules', () => {
-  it('holds the six confirmed rules', () => {
-    assert.deepEqual(FIXED_VOICE_RULES.map((r) => r.id), ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06']);
+  it('holds the eighteen confirmed rules, V-01 to V-18', () => {
+    assert.deepEqual(FIXED_VOICE_RULES.map((r) => r.id), Array.from({ length: 18 }, (_, i) => `V-${String(i + 1).padStart(2, '0')}`));
+    assert.match(FIXED_VOICE_RULES[9].text, /^Prefer active voice/);
+    assert.match(FIXED_VOICE_RULES[16].text, /^Lead with the problem/);
     const text = FIXED_VOICE_RULES.map((r) => r.text).join(' ');
     for (const re of [/British English/, /Sentence case for headings, labels and buttons/, /No em or en dashes/, /ranges out/, /Never invent a number, quote or fact/, /No filler words/, /One voice/]) {
       assert.match(text, re);
@@ -52,7 +54,7 @@ describe('fixed owner rules', () => {
   it('builds one clearly named block', () => {
     const block = buildFixedVoiceRulesBlock(ON);
     assert.ok(block.startsWith(FIXED_VOICE_RULES_HEADING));
-    assert.equal(block.split('\n').length, 7);
+    assert.equal(block.split('\n').length, 19);
     assert.equal(appendFixedVoiceRules('', ON), block);
     assert.equal(appendFixedVoiceRules('x', ON), `x\n\n${block}`);
   });
@@ -120,13 +122,14 @@ describe('word lists', () => {
     assert.equal(BRITISH_SPELLING_PAIRS.color, 'colour');
     assert.equal(BRITISH_SPELLING_PAIRS.organization, 'organisation');
     assert.equal(Object.keys(BRITISH_SPELLING_PAIRS).length, 37);
-    assert.equal(FILLER_WORD_CANDIDATES.length, 18);
-    assert.ok(FILLER_WORD_CANDIDATES.includes('seamless'));
+    assert.deepEqual([...FILLER_WORD_CANDIDATES], ['innovative', 'sophisticated']);
     assert.ok(PROPER_NOUNS.includes('Wugweb') && PROPER_NOUNS.includes('LinkedIn'));
   });
 
-  it('has no confirmed filler word until the owner rules', () => {
-    assert.deepEqual(FILLER_WORDS_CONFIRMED, []);
+  it('holds the sixteen filler words the owner banned (R-015)', () => {
+    assert.equal(FILLER_WORDS_CONFIRMED.length, 16);
+    for (const w of ['seamless', 'robust', 'leverage', 'synergy']) assert.ok(FILLER_WORDS_CONFIRMED.includes(w), w);
+    assert.ok(!FILLER_WORDS_CONFIRMED.includes('innovative'));
   });
 });
 
@@ -166,10 +169,17 @@ describe('checkVoiceOutput', () => {
     assert.equal(checkVoiceOutput('Not A Heading, Just A Line.').pass, true);
   });
 
-  it('reports candidate words as questions and never fails on them', () => {
+  it('fails on a banned filler word, with its ending', () => {
     const r = checkVoiceOutput('A seamless, robust flow that leverages the platform.');
+    assert.equal(r.pass, false);
+    assert.deepEqual(r.reasons.map((q) => q.found).sort(), ['leverages', 'robust', 'seamless']);
+    assert.ok(r.reasons.every((q) => q.label === 'confirmed' && q.rule.startsWith('V-05')));
+  });
+
+  it('reports candidate words as questions and never fails on them', () => {
+    const r = checkVoiceOutput('An innovative, sophisticated flow.');
     assert.equal(r.pass, true);
-    assert.deepEqual(r.questions.map((q) => q.found).sort(), ['leverages', 'robust', 'seamless']);
+    assert.deepEqual(r.questions.map((q) => q.found).sort(), ['innovative', 'sophisticated']);
     assert.ok(r.questions.every((q) => q.label === 'candidate'));
   });
 

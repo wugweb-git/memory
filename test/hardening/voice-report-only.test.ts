@@ -21,9 +21,16 @@ describe('voice check, report only', () => {
   });
 
   it('counts candidate words as questions, never as failures', () => {
-    const s = summariseVoiceCheck('A robust and seamless portal.', {});
+    const s = summariseVoiceCheck('An innovative and sophisticated portal.', {});
     assert.equal(s.result, 'pass');
     assert.equal(s.questionCount, 2);
+  });
+
+  it('reports a banned filler word as a breach of V-05', () => {
+    const s = summariseVoiceCheck('A robust and seamless portal.', {});
+    assert.equal(s.result, 'fail');
+    assert.equal(s.reasonCount, 2);
+    assert.ok(s.reasons.every((r) => /V-05/.test(r.rule)));
   });
 
   it('caps the stored findings and keeps the full count', () => {

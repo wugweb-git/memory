@@ -48,8 +48,7 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "canceled": "cancelled",
       "gray": "grey"
     },
-    "bannedConfirmed": [],
-    "bannedCandidate": [
+    "bannedConfirmed": [
       "pivotal",
       "robust",
       "seamless",
@@ -60,14 +59,16 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "empower",
       "unlock",
       "world-class",
-      "sophisticated",
       "state-of-the-art",
       "game-changing",
-      "innovative",
       "revolutionary",
       "best-in-class",
       "next-generation",
       "synergy"
+    ],
+    "bannedCandidate": [
+      "innovative",
+      "sophisticated"
     ],
     "properNouns": [
       "Wugweb",
@@ -112,7 +113,7 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
     },
     {
       "id": "V-05",
-      "text": "No filler words. Which words count is waiting on his ruling; until then raise candidates, never remove them (references/words.md)."
+      "text": "No filler words. Sixteen are confirmed (references/words.md); raise candidates, never remove them."
     }
   ],
   "confirmed": [
@@ -142,14 +143,86 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
     },
     {
       "id": "V-05",
-      "text": "No filler words (list waiting on his ruling, see words.md)",
-      "label": "confirmed (owner standing rule)",
+      "text": "No filler words. Sixteen are confirmed (R-015); the list is in words.md",
+      "label": "confirmed (owner standing rule; list 2026-12-07)",
       "modes": "All"
     },
     {
       "id": "V-06",
       "text": "One voice for Wugweb and the owner; modes are settings, not voices",
       "label": "confirmed (owner, 2026-11-16)",
+      "modes": "All"
+    },
+    {
+      "id": "V-07",
+      "text": "Answer first: say what was built or decided before the background",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-01)",
+      "modes": "All"
+    },
+    {
+      "id": "V-08",
+      "text": "Short, whole sentences. No paragraph that says the same thing twice",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-01 and C-26)",
+      "modes": "All"
+    },
+    {
+      "id": "V-09",
+      "text": "Plain words: plain English, written for one reader",
+      "label": "confirmed (owner, 2026-12-07, R-013 and R-014; from C-01, C-12 and P-02)",
+      "modes": "All"
+    },
+    {
+      "id": "V-10",
+      "text": "Prefer active voice and name the doer when known and relevant. Passive is allowed where it fits",
+      "label": "confirmed (owner, 2026-12-07, R-013; from C-01 and P-01)",
+      "modes": "All"
+    },
+    {
+      "id": "V-11",
+      "text": "Credit honestly: say who did what",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-01)",
+      "modes": "All"
+    },
+    {
+      "id": "V-12",
+      "text": "No unexplained jargon. Technical and trade terms are fine when the audience and context warrant them and they add meaning",
+      "label": "confirmed (owner, 2026-12-07, R-013 and R-014; from C-13, C-26 and P-03)",
+      "modes": "All"
+    },
+    {
+      "id": "V-13",
+      "text": "Use words that describe systems, relationships and outcomes, not decorative or hype-driven language",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-05 and C-06)",
+      "modes": "All"
+    },
+    {
+      "id": "V-14",
+      "text": "Claim only what can be shown. No superlative without evidence. Extends V-04",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-09)",
+      "modes": "All"
+    },
+    {
+      "id": "V-15",
+      "text": "Tone: a senior practitioner explaining what was built and why, to a peer",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-02)",
+      "modes": "All"
+    },
+    {
+      "id": "V-16",
+      "text": "No motivational or guru language, no AI evangelism, no cleverness for its own sake",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-21)",
+      "modes": "All"
+    },
+    {
+      "id": "V-17",
+      "text": "Lead with the problem, not the service",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-24)",
+      "modes": "All"
+    },
+    {
+      "id": "V-18",
+      "text": "Say something useful before selling. Specific capabilities and outcomes over adjectives. A headline states an idea, it does not only name a section",
+      "label": "confirmed (owner, 2026-12-07, R-014; from C-25)",
       "modes": "All"
     }
   ],
@@ -168,7 +241,7 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
     },
     {
       "area": "Active and passive voice: where each is used",
-      "status": "Waiting on samples; candidate C-01"
+      "status": "Waiting on samples. The rule itself is V-10"
     },
     {
       "area": "Tone by intent (explain, persuade, announce, document, say no)",
@@ -204,13 +277,13 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-01",
       "text": "The rules in the \"Writing style and tone\" table (say what was built, answer first, short whole sentences, plain words, active with a named doer, credit honestly)",
       "source": "docs/skills/wugweb-work/PLAN.md section 5",
-      "status": "Waiting on ruling. Active voice is in scope (R-011); whether it is a rule is still his to say. Proposal P-01 in corpus.md suggests a refined wording"
+      "status": "Confirmed 2026-12-07 as V-07 to V-11"
     },
     {
       "id": "C-02",
       "text": "\"Tone in one line: a senior practitioner explaining what was built and why, to a peer\"",
-      "source": "Same",
-      "status": "Waiting on ruling"
+      "source": "docs/skills/wugweb-work/PLAN.md section 5",
+      "status": "Confirmed 2026-12-07 as V-15"
     },
     {
       "id": "C-03",
@@ -228,13 +301,13 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-05",
       "text": "\"Not decorative or hype-driven\": use words that describe systems and relationships, not decorative or hype-driven language",
       "source": "brand_guidelines/01_FOUNDATION/VOCABULARY.md (line 22); routed 2026-11-17 by wugweb-brand-os's audit via the coordinator",
-      "status": "Waiting on the owner's ruling; put to him with the other candidates"
+      "status": "Confirmed 2026-12-07 as V-13"
     },
     {
       "id": "C-06",
       "text": "\"Outcomes over hype\": prefer claims about outcomes, decisions, systems and experiences over hype",
       "source": "brand_guidelines/03_MARKETING_SYSTEM/14_COPY_GUIDELINES.md (line 5); same routing",
-      "status": "Waiting on the owner's ruling; put to him with the other candidates"
+      "status": "Confirmed 2026-12-07 as V-13, merged with C-05"
     },
     {
       "id": "C-07",
@@ -252,13 +325,13 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-09",
       "text": "\"Grounded\" as a testable rule: claim only what can be shown; cite a source for a number; no empty superlatives without evidence. Overlaps fixed rule 4, which is confirmed; the rest is candidate",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 2. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling"
+      "status": "Confirmed 2026-12-07 as V-14"
     },
     {
       "id": "C-10",
       "text": "One constant voice with tone that shifts by context, held as a tone map per form (email, blog, design notes). Compare the mode list in modes.md",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 3. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling"
+      "status": "Confirmed 2026-12-07 as already covered by V-06 and the mode list"
     },
     {
       "id": "C-11",
@@ -270,25 +343,25 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-12",
       "text": "Address: plain English, written to one person as \"you\", answers broken into clear sections",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 3. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling. Proposal P-02 suggests a shorter wording"
+      "status": "Confirmed 2026-12-07 as V-09. The pronoun stays his pick per piece"
     },
     {
       "id": "C-13",
       "text": "Avoid jargon that is not explained. Three words to avoid are in the candidate list of words.md",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 3. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling. Proposal P-03 suggests a wording"
+      "status": "Confirmed 2026-12-07 as V-12"
     },
     {
       "id": "C-14",
       "text": "Method: each attribute gets on-brand and off-brand example sentences, and sample dialogues are worked through with the owner before the voice is fixed",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), pages 2 and 3. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling"
+      "status": "Accepted 2026-12-07 as a method, to use once the attributes are settled (C-07, C-08, C-22 are still open)"
     },
     {
       "id": "C-15",
       "text": "Speak \"in the user's voice\" only on explicit request, with a default studio persona otherwise. Conflicts with the owner's ruling of 2026-11-16 that there is one voice. Not applied",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 7. Written by an AI model, so a candidate only and never a sample",
-      "status": "Rejected by the owner, 2026-12-07 (R-010): one voice and one tone for Wugweb and the owner. Kept here as a record; never applied"
+      "status": "Rejected 2026-12-07 (R-010)"
     },
     {
       "id": "C-16",
@@ -317,14 +390,14 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
     {
       "id": "C-20",
       "text": "Profanity: occasional, and only where the mode allows it",
-      "source": "Same",
-      "status": "Waiting on the owner's ruling. Not applied in any mode until he says where"
+      "source": "Two descriptions of the owner's style written by AI content agents, which he supplied on 2026-12-07. Written by models, and their example lines too, so candidates only and never samples",
+      "status": "No for now (owner, 2026-12-07, R-014): not applied in any mode until he names one"
     },
     {
       "id": "C-21",
       "text": "No motivational or guru language, no AI evangelism, no cleverness for its own sake: the observation has to earn the last line",
-      "source": "Same. Overlaps V-05",
-      "status": "Waiting on the owner's ruling"
+      "source": "Two descriptions of the owner's style written by AI content agents, which he supplied on 2026-12-07. Written by models, and their example lines too, so candidates only and never samples Overlaps V-05",
+      "status": "Confirmed 2026-12-07 as V-16"
     },
     {
       "id": "C-22",
@@ -341,26 +414,26 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
     {
       "id": "C-24",
       "text": "Lead with the problem, not the service",
-      "source": "Same",
-      "status": "Waiting on the owner's ruling or samples"
+      "source": "A proposed \"Voice, tone and content direction\" written by an AI assistant in another session, which the owner supplied on 2026-12-07. It says of itself that it is not checked against the published pages. Written by a model, and its example lines too, so candidates only and never samples",
+      "status": "Confirmed 2026-12-07 as V-17"
     },
     {
       "id": "C-25",
       "text": "Meaning before marketing: say something useful before selling. Specific capabilities and outcomes over adjectives. A headline states an idea, it does not only name a section",
-      "source": "Same",
-      "status": "Waiting on the owner's ruling"
+      "source": "A proposed \"Voice, tone and content direction\" written by an AI assistant in another session, which the owner supplied on 2026-12-07. It says of itself that it is not checked against the published pages. Written by a model, and its example lines too, so candidates only and never samples",
+      "status": "Confirmed 2026-12-07 as V-18"
     },
     {
       "id": "C-26",
       "text": "Short, deliberate sentences; no paragraph that says the same thing twice; trade terms where they add meaning. Overlaps C-01 and C-13",
-      "source": "Same",
-      "status": "Waiting on the owner's ruling"
+      "source": "A proposed \"Voice, tone and content direction\" written by an AI assistant in another session, which the owner supplied on 2026-12-07. It says of itself that it is not checked against the published pages. Written by a model, and its example lines too, so candidates only and never samples",
+      "status": "Confirmed 2026-12-07, folded into V-08 and V-12"
     },
     {
       "id": "C-27",
       "text": "Evidence over claims, and no invented statistics, credentials or guarantees",
-      "source": "Same. Already covered by V-04, which is confirmed; kept as a record of the overlap",
-      "status": "Nothing to rule on beyond V-04"
+      "source": "A proposed \"Voice, tone and content direction\" written by an AI assistant in another session, which the owner supplied on 2026-12-07. It says of itself that it is not checked against the published pages. Written by a model, and its example lines too, so candidates only and never samples Already covered by V-04, which is confirmed; kept as a record of the overlap",
+      "status": "Nothing to rule on: covered by V-04"
     }
   ],
   "rulings": [
@@ -440,6 +513,41 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "said": "\"voice includes active voice, style, tone intent backed, tone, mood etc\"",
       "effect": "Scope: the voice covers active and passive voice, style, tone and mood, as well as vocabulary, phrasing, structure, cadence, formality and punctuation. Tone is set by the intent of the piece; the intent itself still comes from the brief. It names what the skill covers and confirms no rule on its own: active voice with a named doer stays candidate C-01 until he rules on it",
       "where": "coordinator session"
+    },
+    {
+      "id": "R-012",
+      "date": "2026-12-07",
+      "said": "Asked who wrote the old service page copy filed as S-001 to S-006, he chose \"I wrote it alone\"",
+      "effect": "Not a voice rule. S-001 to S-006 are unedited. Each is its own page, so each is an original (\"Derived from: none\"); that reading is the coordinator's and he can reverse it",
+      "where": "coordinator session, answered in a choice dialog"
+    },
+    {
+      "id": "R-013",
+      "date": "2026-12-07",
+      "said": "Asked whether to apply the coordinator's recommendations on the decision sheet as his rulings, he chose \"Yes, apply them\". For the proposals: P-01, P-02, P-03 and P-05 accepted; P-04 accepted, so four modes are added and S-001 to S-006 move from card to service page",
+      "effect": "V-07 to V-12 (with R-014); the four modes in modes.md; the principle that writing quality, the voice, authorship evidence and the mode are four separate things",
+      "where": "same"
+    },
+    {
+      "id": "R-014",
+      "date": "2026-12-07",
+      "said": "The same answer, for the candidates. Confirmed: C-01, C-02, C-05, C-06, C-09, C-12, C-13, C-21, C-24, C-25, C-26. C-10 confirmed as already covered. C-14 accepted as a method. C-20 (profanity): no, until he names a mode. Every other candidate stays open and waits on samples or on being read",
+      "effect": "V-07 to V-18 in voice.md",
+      "where": "same"
+    },
+    {
+      "id": "R-015",
+      "date": "2026-12-07",
+      "said": "The same answer, for the words. Sixteen are banned: pivotal, robust, seamless, meticulous, holistic, cutting-edge, leverage, empower, unlock, world-class, state-of-the-art, game-changing, revolutionary, best-in-class, next-generation, synergy. \"Innovative\" and \"sophisticated\" stay candidates",
+      "effect": "Fills the list behind V-05; see words.md",
+      "where": "same"
+    },
+    {
+      "id": "R-016",
+      "date": "2026-12-07",
+      "said": "Approved the boundary between Voice and the persona layer of Identity Prism: Voice owns rules, samples and rulings; the persona layer owns measures and traits; this skill folder stays the master copy of the approved rules until the app can hold samples and rulings",
+      "effect": "Not a voice rule; where the voice lives. Restates R-002 for now",
+      "where": "same"
     }
   ],
   "proposals": [

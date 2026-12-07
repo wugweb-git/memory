@@ -6,10 +6,11 @@
  * there, change it here to match. Pure data, no I/O.
  *
  *  - Spelling pairs: mechanical British spelling (confirmed owner rule).
- *  - Confirmed filler words: empty. "No filler words" is confirmed, but the owner
- *    has not yet ruled on which words.
- *  - Filler-word candidates: found in documents, not ruled on. They are raised as
- *    questions. They are never flagged as failures and never removed from text.
+ *  - Confirmed filler words: sixteen, by the owner's ruling R-015 (2026-12-07).
+ *    The output check reports each as a breach of V-05.
+ *  - Filler-word candidates: two the owner chose not to ban ("innovative",
+ *    "sophisticated"). They are raised as questions. They are never flagged as
+ *    failures and never removed from text.
  *  - Proper nouns: kept as written, so the heading-case check does not flag them.
  */
 
@@ -54,11 +55,8 @@ export const BRITISH_SPELLING_PAIRS: Readonly<Record<string, string>> = {
   gray: 'grey',
 };
 
-/** Words the owner has confirmed as filler. Empty until he rules. */
-export const FILLER_WORDS_CONFIRMED: readonly string[] = [];
-
-/** Candidates waiting on the owner's ruling. Flag as questions only; never auto-remove. */
-export const FILLER_WORD_CANDIDATES: readonly string[] = [
+/** Words the owner has confirmed as filler (R-015). */
+export const FILLER_WORDS_CONFIRMED: readonly string[] = [
   'pivotal',
   'robust',
   'seamless',
@@ -69,14 +67,18 @@ export const FILLER_WORD_CANDIDATES: readonly string[] = [
   'empower',
   'unlock',
   'world-class',
-  'sophisticated',
   'state-of-the-art',
   'game-changing',
-  'innovative',
   'revolutionary',
   'best-in-class',
   'next-generation',
   'synergy',
+];
+
+/** Candidates the owner has not banned. Flag as questions only; never auto-remove. */
+export const FILLER_WORD_CANDIDATES: readonly string[] = [
+  'innovative',
+  'sophisticated',
 ];
 
 /** Proper nouns and terms kept as written. */

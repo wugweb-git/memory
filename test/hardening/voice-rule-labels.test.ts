@@ -67,9 +67,9 @@ describe('IP3: the output check flags only confirmed rules; candidates come back
   });
 
   it('a candidate filler word is a question, never a failure', () => {
-    const r = checkVoiceOutput('Our robust process holds.', undefined, DEFAULT_VOICE_RULES);
+    const r = checkVoiceOutput('Our innovative process holds.', undefined, DEFAULT_VOICE_RULES);
     assert.equal(r.pass, true);
-    assert.ok(r.questions.some((q) => q.found.toLowerCase().startsWith('robust')));
+    assert.ok(r.questions.some((q) => q.found.toLowerCase().startsWith('innovative')));
   });
 });
 
@@ -103,8 +103,12 @@ describe('IP9: the candidates and proposals are in as labelled candidates', () =
 
   it('owner questions list the open candidates only', () => {
     const qs = candidateQuestions(RULES);
-    assert.ok(qs.some((q) => q.ruleId === 'C-01'));
+    assert.ok(qs.some((q) => q.ruleId === 'C-07'));
     assert.ok(qs.some((q) => q.ruleId === 'R-011'));
+    assert.equal(qs.some((q) => q.ruleId === 'C-01'), false, 'C-01 was confirmed as V-07 to V-11');
+    assert.equal(qs.some((q) => q.ruleId === 'C-20'), false, 'C-20 is no for now');
+    assert.equal(qs.some((q) => q.ruleId === 'P-01'), false, 'P-01 was accepted (R-013)');
+    assert.equal(qs.filter((q) => /^C-/.test(q.ruleId)).length, 11);
     assert.equal(qs.some((q) => q.ruleId.startsWith('V-')), false);
     assert.equal(qs.some((q) => q.ruleId === 'C-27'), false, 'C-27 is covered by V-04');
   });

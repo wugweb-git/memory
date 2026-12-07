@@ -145,10 +145,17 @@ export function parseVoiceMd(md: string): Pick<SkillSnapshot, 'confirmed' | 'wai
     .slice(1)
     .filter((r) => r[0] && r[0] !== 'Area')
     .map((r) => ({ area: plain(r[0]), status: plain(r[1] ?? '') }));
-  const candidates = tableRows(section(md, 'Candidates'))
-    .slice(1)
-    .filter((r) => /^C-\d+/.test(r[0]))
-    .map((r) => ({ id: r[0], text: plain(r[1]), source: plain(r[2]), status: plain(r[3] ?? '') }));
+  // Open candidates and, since the owner's rulings of 2026-12-07, the settled ones in
+  // their own table (same columns; the last one is the outcome). Both are kept so the
+  // record of where a rule came from is never lost.
+  const candidateTable = (heading: string) =>
+    tableRows(section(md, heading))
+      .slice(1)
+      .filter((r) => /^C-\d+/.test(r[0]))
+      .map((r) => ({ id: r[0], text: plain(r[1]), source: plain(r[2]), status: plain(r[3] ?? '') }));
+  const candidates = [...candidateTable('Candidates'), ...candidateTable('Settled candidates')].sort((x, y) =>
+    x.id.localeCompare(y.id),
+  );
   return { confirmed, waitingOnSamples, candidates };
 }
 

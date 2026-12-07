@@ -67,9 +67,9 @@ describe('voice ledger counting (IP5)', () => {
     assert.equal(exclusionReason(row()), null);
   });
 
-  it('keeps the twelve modes, each starting at zero', () => {
+  it('keeps the sixteen modes, each starting at zero', () => {
     const c = countLedger([]);
-    assert.equal(Object.keys(c.modes).length, 12);
+    assert.equal(Object.keys(c.modes).length, 16);
     assert.ok(Object.values(c.modes).every((m) => m.examples === 0 && m.heldBack === 0));
   });
 });
@@ -220,7 +220,7 @@ describe('ledger store', () => {
   it('reads the page view for the user only, without the text', async () => {
     const db = fakeLedgerDb([]);
     const view = await loadVoiceConfidence('u1', { db });
-    assert.equal(view.modes.length, 12);
+    assert.equal(view.modes.length, 16);
     assert.equal(db.calls.findMany.where.userId, 'u1');
     assert.equal(db.calls.findMany.select.content, undefined);
   });

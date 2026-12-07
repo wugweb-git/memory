@@ -583,5 +583,345 @@ export const VOICE_RULE_CHANGES: RuleChange[] = [
     "to": "{\"id\":\"APP-04\",\"kind\":\"app-line\",\"text\":\"Default voice style: no fluff, punchy, strategic\",\"label\":\"candidate\",\"source\":\"App persona resolver default (src/lib/intelligence/resolver.ts), first committed 2026-04-21; not the owner's ruling\",\"date\":\"2026-04-21\",\"dateKind\":\"recorded\",\"status\":\"open\",\"usedAs\":\"fallback\"}",
     "ruling": "none needed: not a confirmed or observed rule",
     "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0059",
+    "date": "2026-12-07",
+    "ruleId": "V-05",
+    "field": "text",
+    "from": "No filler words. Which words count is waiting on his ruling; until then raise candidates, never remove them (references/words.md).",
+    "to": "No filler words. Sixteen are confirmed (references/words.md); raise candidates, never remove them.",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0060",
+    "date": "2026-12-07",
+    "ruleId": "V-07",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-07\",\"kind\":\"fixed-rule\",\"text\":\"Answer first: say what was built or decided before the background\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-01; rulings R-013, R-014\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0061",
+    "date": "2026-12-07",
+    "ruleId": "V-08",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-08\",\"kind\":\"fixed-rule\",\"text\":\"Short, whole sentences. No paragraph that says the same thing twice\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-01 and C-26\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0062",
+    "date": "2026-12-07",
+    "ruleId": "V-09",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-09\",\"kind\":\"fixed-rule\",\"text\":\"Plain words: plain English, written for one reader\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-013 and R-014; from C-01, C-12 and P-02\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0063",
+    "date": "2026-12-07",
+    "ruleId": "V-10",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-10\",\"kind\":\"fixed-rule\",\"text\":\"Prefer active voice and name the doer when known and relevant. Passive is allowed where it fits\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-013; from C-01 and P-01\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0064",
+    "date": "2026-12-07",
+    "ruleId": "V-11",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-11\",\"kind\":\"fixed-rule\",\"text\":\"Credit honestly: say who did what\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-01\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0065",
+    "date": "2026-12-07",
+    "ruleId": "V-12",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-12\",\"kind\":\"fixed-rule\",\"text\":\"No unexplained jargon. Technical and trade terms are fine when the audience and context warrant them and they add meaning\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-013 and R-014; from C-13, C-26 and P-03; rulings R-013\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0066",
+    "date": "2026-12-07",
+    "ruleId": "V-13",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-13\",\"kind\":\"fixed-rule\",\"text\":\"Use words that describe systems, relationships and outcomes, not decorative or hype-driven language\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-05 and C-06\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0067",
+    "date": "2026-12-07",
+    "ruleId": "V-14",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-14\",\"kind\":\"fixed-rule\",\"text\":\"Claim only what can be shown. No superlative without evidence. Extends V-04\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-09\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0068",
+    "date": "2026-12-07",
+    "ruleId": "V-15",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-15\",\"kind\":\"fixed-rule\",\"text\":\"Tone: a senior practitioner explaining what was built and why, to a peer\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-02\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0069",
+    "date": "2026-12-07",
+    "ruleId": "V-16",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-16\",\"kind\":\"fixed-rule\",\"text\":\"No motivational or guru language, no AI evangelism, no cleverness for its own sake\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-21\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0070",
+    "date": "2026-12-07",
+    "ruleId": "V-17",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-17\",\"kind\":\"fixed-rule\",\"text\":\"Lead with the problem, not the service\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-24\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0071",
+    "date": "2026-12-07",
+    "ruleId": "V-18",
+    "field": "added",
+    "from": null,
+    "to": "{\"id\":\"V-18\",\"kind\":\"fixed-rule\",\"text\":\"Say something useful before selling. Specific capabilities and outcomes over adjectives. A headline states an idea, it does not only name a section\",\"label\":\"confirmed\",\"source\":\"wugweb-voice 0.4.0, voice.md: owner, , R-014; from C-25; rulings R-014\",\"date\":\"2026-12-07\",\"dateKind\":\"ruling\",\"status\":\"in-force\"}",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0072",
+    "date": "2026-12-07",
+    "ruleId": "W-FILLER-CONFIRMED",
+    "field": "text",
+    "from": "",
+    "to": "pivotal, robust, seamless, meticulous, holistic, cutting-edge, leverage, empower, unlock, world-class, state-of-the-art, game-changing, revolutionary, best-in-class, next-generation, synergy",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0073",
+    "date": "2026-12-07",
+    "ruleId": "W-FILLER-CANDIDATES",
+    "field": "text",
+    "from": "pivotal, robust, seamless, meticulous, holistic, cutting-edge, leverage, empower, unlock, world-class, sophisticated, state-of-the-art, game-changing, innovative, revolutionary, best-in-class, next-generation, synergy",
+    "to": "innovative, sophisticated",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0074",
+    "date": "2026-12-07",
+    "ruleId": "C-01",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0075",
+    "date": "2026-12-07",
+    "ruleId": "C-02",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0076",
+    "date": "2026-12-07",
+    "ruleId": "C-05",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0077",
+    "date": "2026-12-07",
+    "ruleId": "C-06",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0078",
+    "date": "2026-12-07",
+    "ruleId": "C-09",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0079",
+    "date": "2026-12-07",
+    "ruleId": "C-10",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0080",
+    "date": "2026-12-07",
+    "ruleId": "C-12",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0081",
+    "date": "2026-12-07",
+    "ruleId": "C-13",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0082",
+    "date": "2026-12-07",
+    "ruleId": "C-14",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0083",
+    "date": "2026-12-07",
+    "ruleId": "C-20",
+    "field": "status",
+    "from": "open",
+    "to": "rejected",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0084",
+    "date": "2026-12-07",
+    "ruleId": "C-21",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0085",
+    "date": "2026-12-07",
+    "ruleId": "C-24",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0086",
+    "date": "2026-12-07",
+    "ruleId": "C-25",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0087",
+    "date": "2026-12-07",
+    "ruleId": "C-26",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0088",
+    "date": "2026-12-07",
+    "ruleId": "P-01",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0089",
+    "date": "2026-12-07",
+    "ruleId": "P-02",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0090",
+    "date": "2026-12-07",
+    "ruleId": "P-03",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0091",
+    "date": "2026-12-07",
+    "ruleId": "P-04",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0092",
+    "date": "2026-12-07",
+    "ruleId": "P-05",
+    "field": "status",
+    "from": "open",
+    "to": "covered",
+    "ruling": "R-015",
+    "source": "sync from wugweb-voice 0.4.0"
   }
 ];

@@ -148,7 +148,7 @@ export interface ModeLedgerCounts {
 
 export interface LedgerCounts {
   modes: Record<VoiceModeKey, ModeLedgerCounts>;
-  /** Rows whose mode is not one of the twelve keys. Counted toward nothing. */
+  /** Rows whose mode is not one of the sixteen keys. Counted toward nothing. */
   unknownMode: number;
   rowsSeen: number;
 }
