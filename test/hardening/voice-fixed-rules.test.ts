@@ -66,9 +66,11 @@ describe('persona prompt block', () => {
     assert.ok(out.endsWith(buildFixedVoiceRulesBlock(ON)));
   });
 
-  it('adds the fixed rules after the digital twin profile', () => {
+  it('adds the fixed rules after the digital twin profile (plain instructions, R6)', () => {
     const out = renderPersonaPrompt(FULL, ON);
     assert.match(out, /^DIGITAL TWIN PROFILE\nDisplay name: Owner\./);
+    assert.match(out, /Lead with the action\. Use imperative verbs\./);
+    assert.doesNotMatch(out, /0\.7|\{/);
     assert.ok(out.indexOf(FIXED_VOICE_RULES_HEADING) > out.indexOf('Formatting:'));
     for (const r of FIXED_VOICE_RULES) assert.ok(out.includes(r.text), r.id);
   });
