@@ -512,13 +512,12 @@ export default function PersonaIntelligencePage() {
         <h2 className="text-base font-semibold text-text-primary">Adaptive interface</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
-            { label: 'UI density', field: 'uiDensity' as const, options: ['minimal', 'dense', 'comfortable'] },
-            { label: 'Output length', field: 'preferredOutputLength' as const, options: ['short', 'medium', 'long'] },
-            { label: 'Navigation', field: 'preferredNavigationStyle' as const, options: ['single-primary-action', 'tabbed', 'drawer'] },
-            { label: 'Mode', field: 'preferredMode' as const, options: ['operator', 'founder', 'architect'] },
+            { label: 'Output length', field: 'preferredOutputLength' as const, options: ['short', 'medium', 'long'], hint: 'Default length for new Output Studio drafts. Never above the platform limit.' },
+            { label: 'Mode', field: 'preferredMode' as const, options: ['operator', 'founder', 'architect'], hint: 'Default mode for Cognitive Decide.' },
           ].map((ctrl) => (
             <div key={ctrl.field} role="group" aria-labelledby={`adaptive-${ctrl.field}`} className="space-y-1">
               <p id={`adaptive-${ctrl.field}`} className="text-xs font-medium text-text-secondary">{ctrl.label}</p>
+              <p className="text-xs text-text-tertiary">{ctrl.hint}</p>
               <div className="flex flex-wrap gap-2">
                 {ctrl.options.map((opt) => (
                   <button
@@ -526,7 +525,6 @@ export default function PersonaIntelligencePage() {
                     type="button"
                     aria-pressed={adaptive?.[ctrl.field] === opt}
                     disabled={saving}
-                    
                     onClick={() => updateAdaptive(ctrl.field, opt)}
                     className={`min-h-11 px-4 rounded-lg border text-sm font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${adaptive?.[ctrl.field] === opt ? 'bg-text-primary text-bg-primary border-text-primary' : 'border-border-secondary text-text-primary hover:bg-bg-secondary'} disabled:opacity-50`}
                   >
@@ -534,6 +532,15 @@ export default function PersonaIntelligencePage() {
                   </button>
                 ))}
               </div>
+            </div>
+          ))}
+          {[
+            { label: 'UI density', field: 'uiDensity' },
+            { label: 'Navigation', field: 'preferredNavigationStyle' },
+          ].map((item) => (
+            <div key={item.field} className="space-y-1">
+              <p className="text-xs font-medium text-text-secondary">{item.label}</p>
+              <p className="text-sm text-text-tertiary">Not used yet</p>
             </div>
           ))}
         </div>

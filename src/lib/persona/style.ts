@@ -8,7 +8,19 @@
 import type { StyleEnforcementInput, StyleEnforcementResult } from "./types";
 
 const PASSIVE_REGEX = /\b(was|were|is|are|been|being)\s+\w+ed\b/gi;
-const FILLER_PHRASES = ["in order to", "due to the fact that", "at this point in time", "for all intents and purposes"];
+
+// Filler phrases and their shorter forms. A phrase that opens a sentence keeps its capital.
+const FILLER_REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\bin order to\b/gi, "to"],
+  [/\bdue to the fact that\b/gi, "because"],
+  [/\bat this point in time\b/gi, "now"],
+  [/\bfor all intents and purposes\b/gi, ""],
+];
+
+function matchCase(match: string, replacement: string): string {
+  if (!replacement) return "";
+  return /^[A-Z]/.test(match) ? replacement[0].toUpperCase() + replacement.slice(1) : replacement;
+}
 
 export function enforcePersonaStyle(input: StyleEnforcementInput): StyleEnforcementResult {
   const confidence = input.confidence ?? 0.5;
@@ -51,9 +63,9 @@ export function enforcePersonaStyle(input: StyleEnforcementInput): StyleEnforcem
   // Rule 5: Directness boost (trim filler)
   if ((input.style?.directness ?? 0) > 0.7) {
     const before = output.length;
-    FILLER_PHRASES.forEach((phrase) => {
-      output = output.replace(new RegExp(phrase, "gi"), "");
-    });
+    for (const [pattern, replacement] of FILLER_REPLACEMENTS) {
+      output = output.replace(pattern, (m) => matchCase(m, replacement));
+    }
     output = output.replace(/\s{2,}/g, " ").trim();
     if (output.length < before) changes.push("trimmed_filler_phrases");
   }
