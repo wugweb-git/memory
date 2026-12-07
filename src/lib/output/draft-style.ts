@@ -42,5 +42,6 @@ export function describeStyleChange(change: string): string {
     const n = Number(passive[1]);
     return `Flagged ${n} passive construction${n === 1 ? "" : "s"}. Not rewritten.`;
   }
-  return change.replace(/_/g, " ");
+  const plain = change.replace(/_/g, " ");
+  return `${plain.charAt(0).toUpperCase()}${plain.slice(1)}.`;
 }
