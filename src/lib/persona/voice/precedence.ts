@@ -11,18 +11,44 @@
  * (`VOICE_FIXED_RULES`). With the block off nothing is covered and every prompt is
  * exactly what it was.
  *
- * Owner ruling, 2026-12-07 (second set, "Hold them until I rule"): the voice words a
- * model wrote about him (`synthesis.voice`) stay on the persona page and in the skill
- * export as candidates, and are left out of draft prompts and chat hints until he
- * rules on them. PERSONA_VOICE_WORDS_IN_PROMPTS is that one switch.
+ * Owner ruling, 2026-12-07 (second set, "Hold them until I rule"), then his ruling
+ * the same day on each word (skill ruling R-017): of the voice words a model wrote
+ * about him (`synthesis.voice`), five are true of how he writes and go into draft
+ * prompts and chat hints: direct, architectural, philosophical, concise, modular.
+ * "Declarative" was not accepted. He raised "engaging" as a question and left it open.
+ * Any other word the model writes is left out until he rules on it. All the words stay
+ * on the persona page and in the skill export as candidates.
+ * OWNER_ACCEPTED_VOICE_WORDS is that list. He said it "can be more": it grows only on
+ * his word, one word at a time.
  *
  * Pure, no I/O beyond the one env var fixedRules.ts already reads.
  */
 
 import { FIXED_VOICE_RULES, fixedVoiceRulesEnabled } from './fixedRules';
 
-/** Off until the owner rules on the model-written voice words. Turn on only on his word. */
-export const PERSONA_VOICE_WORDS_IN_PROMPTS = false;
+/** The model-written voice words the owner accepted (R-017, 2026-12-07). Lower case. Grows only on his word. */
+export const OWNER_ACCEPTED_VOICE_WORDS: readonly string[] = ['direct', 'architectural', 'philosophical', 'concise', 'modular'];
+
+/**
+ * The persona's voice words that are on the accepted list, in the order the persona
+ * gives them, trimmed, compared without regard to case, each once. Anything else is
+ * left out. Takes the comma separated string the rebuild stores, or a list.
+ */
+export function acceptedVoiceWords(value: unknown, accepted: readonly string[] = OWNER_ACCEPTED_VOICE_WORDS): string[] {
+  const parts = typeof value === 'string' ? value.split(',') : Array.isArray(value) ? value : [];
+  const allow = new Set(accepted.map((w) => w.trim().toLowerCase()));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    if (typeof part !== 'string') continue;
+    const word = part.replace(/\s+/g, ' ').trim();
+    const key = word.toLowerCase();
+    if (!word || !allow.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(word);
+  }
+  return out;
+}
 
 /** A point a persona line can make, and the confirmed rule that covers it. */
 export const PERSONA_POINT_RULES = {

@@ -67,7 +67,7 @@ describe('style hints from the learned persona', () => {
         urgency: 0.07,
         synthesis: { voice: 'direct, architectural, concise, modular, declarative', strengths: ['signal clarity'] },
       },
-    }, { includeVoiceWords: true });
+    });
     assert.match(out, /communication: direct, architectural, concise, modular/);
     assert.doesNotMatch(out, /0\.66|declarative/);
   });

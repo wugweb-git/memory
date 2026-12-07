@@ -2,7 +2,7 @@
  * Pure builder for the short STYLE HINTS block appended to the chat system prompt.
  * No I/O here so it is unit-testable. Only confident (>= 0.4) fields are used.
  */
-import { NO_POINTS, PERSONA_VOICE_WORDS_IN_PROMPTS, isCoveredDescriptor, type PersonaPoint } from './voice/precedence';
+import { NO_POINTS, OWNER_ACCEPTED_VOICE_WORDS, acceptedVoiceWords, isCoveredDescriptor, type PersonaPoint } from './voice/precedence';
 
 export const STYLE_HINT_MIN_CONFIDENCE = 0.4;
 export const STYLE_HINT_MAX_CHARS = 600;
@@ -18,12 +18,12 @@ export interface StyleHintInput {
 export interface StyleHintOptions {
   /** Points a confirmed voice rule covers; a descriptor on one of them is left out. */
   covered?: ReadonlySet<PersonaPoint>;
-  /** Model-written voice words in the hints. Defaults to PERSONA_VOICE_WORDS_IN_PROMPTS (off). */
-  includeVoiceWords?: boolean;
+  /** The voice words allowed into the hints. Defaults to OWNER_ACCEPTED_VOICE_WORDS (owner ruling R-017). */
+  acceptedVoiceWords?: readonly string[];
 }
 
 /** Flatten a JSON style field into a few short plain-text descriptors (never a raw dump). */
-function describeStyle(value: unknown, covered: ReadonlySet<PersonaPoint>, includeVoiceWords: boolean): string[] {
+function describeStyle(value: unknown, covered: ReadonlySet<PersonaPoint>, accepted: readonly string[]): string[] {
   const out: string[] = [];
   const push = (s: unknown) => {
     if (typeof s !== 'string') return;
@@ -40,13 +40,14 @@ function describeStyle(value: unknown, covered: ReadonlySet<PersonaPoint>, inclu
     const synthesis = obj.synthesis;
     if (synthesis && typeof synthesis === 'object') {
       const s = synthesis as Record<string, unknown>;
-      // The model-written voice words are held until the owner rules on them (2026-12-07).
-      if (includeVoiceWords && typeof s.voice === 'string') s.voice.split(',').slice(0, 4).forEach(push);
+      // Only the model-written voice words the owner accepted (R-017, 2026-12-07).
+      acceptedVoiceWords(s.voice, accepted).slice(0, 4).forEach(push);
       if (Array.isArray(s.strengths)) s.strengths.slice(0, 2).forEach(push);
     }
     for (const k of ['tone', 'style', 'voice', 'formality', 'verbosity', 'keywords', 'traits']) {
-      if (k === 'voice' && !includeVoiceWords) continue;
       const v = obj[k];
+      // A legacy top-level `voice` key is held to the same accepted list.
+      if (k === 'voice') { acceptedVoiceWords(v, accepted).slice(0, 3).forEach(push); continue; }
       if (Array.isArray(v)) v.slice(0, 3).forEach(push);
       else push(v);
     }
@@ -72,12 +73,12 @@ export function mergeHintTraits(
 export function buildStyleHints(input: StyleHintInput | null | undefined, opts: StyleHintOptions = {}): string {
   if (!input) return '';
   const covered = opts.covered ?? NO_POINTS;
-  const includeVoiceWords = opts.includeVoiceWords ?? PERSONA_VOICE_WORDS_IN_PROMPTS;
+  const accepted = opts.acceptedVoiceWords ?? OWNER_ACCEPTED_VOICE_WORDS;
   const profileConfident =
     typeof input.confidenceScore === 'number' && input.confidenceScore >= STYLE_HINT_MIN_CONFIDENCE;
 
-  const comm = profileConfident ? describeStyle(input.communicationStyle, covered, includeVoiceWords) : [];
-  const writing = profileConfident ? describeStyle(input.writingStyle, covered, includeVoiceWords) : [];
+  const comm = profileConfident ? describeStyle(input.communicationStyle, covered, accepted) : [];
+  const writing = profileConfident ? describeStyle(input.writingStyle, covered, accepted) : [];
   const traits = (input.traits ?? [])
     .filter(
       (t) =>
