@@ -69,7 +69,8 @@ describe('persona prompt block', () => {
   it('adds the fixed rules after the digital twin profile', () => {
     const out = renderPersonaPrompt(FULL, ON);
     assert.match(out, /^DIGITAL TWIN PROFILE\nDisplay name: Owner\./);
-    assert.ok(out.indexOf(FIXED_VOICE_RULES_HEADING) > out.indexOf('Formatting:'));
+    assert.ok(out.indexOf(FIXED_VOICE_RULES_HEADING) > out.indexOf('DIGITAL TWIN PROFILE'));
+    assert.doesNotMatch(out, /Formatting:|Guardrails:/, 'IP8: candidate lines are fallback only');
     for (const r of FIXED_VOICE_RULES) assert.ok(out.includes(r.text), r.id);
   });
 

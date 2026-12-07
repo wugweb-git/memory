@@ -79,10 +79,11 @@ describe('persona block: plain instructions, not numbers', () => {
     assert.match(block, /Builds product systems for small teams\./);
   });
 
-  it('keeps the no-fluff guardrails in a learned persona', () => {
+  it('a learned persona emits its own instructions, not the fallback guardrails (IP8)', () => {
     const block = buildPersonaBlock({ profile: profileWithStyle, patterns: [], traits: [] });
-    assert.match(block, /Do not use/);
-    assert.match(block, /passive voice/);
+    assert.doesNotMatch(block, /Do not use generic motivational quotes/);
+    assert.doesNotMatch(block, /Max 2 sentences per paragraph/);
+    assert.match(block, /DIGITAL TWIN PROFILE/);
   });
 
   it('stays within 900 characters even with long stored text', () => {

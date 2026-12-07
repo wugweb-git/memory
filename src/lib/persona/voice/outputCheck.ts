@@ -11,6 +11,8 @@
  * detected", not "proven on voice". Pure, no I/O.
  */
 
+import { VOICE_SKILL_SNAPSHOT, VOICE_SKILL_SYNCED_ON } from './generated/skill.generated';
+import { buildVoiceRegistry, isConfirmedRule, type VoiceRule } from './ruleRegistry';
 import {
   BRITISH_SPELLING_PAIRS,
   FILLER_WORDS_CONFIRMED,
@@ -66,7 +68,18 @@ function stripCode(text: string): string[] {
   });
 }
 
-export function checkVoiceOutput(text: string, lists: VoiceCheckLists = DEFAULT_VOICE_CHECK_LISTS): VoiceCheckResult {
+/** The app's rule registry, built from the skill snapshot as last synced. */
+export const DEFAULT_VOICE_RULES: readonly VoiceRule[] = buildVoiceRegistry(VOICE_SKILL_SNAPSHOT, VOICE_SKILL_SYNCED_ON);
+
+/**
+ * Check a draft. Only rules labelled confirmed and in force can fail it (IP3).
+ * A finding under any other label is returned as a question for the owner.
+ */
+export function checkVoiceOutput(
+  text: string,
+  lists: VoiceCheckLists = DEFAULT_VOICE_CHECK_LISTS,
+  rules: readonly VoiceRule[] = DEFAULT_VOICE_RULES,
+): VoiceCheckResult {
   const reasons: VoiceCheckFinding[] = [];
   const questions: VoiceCheckFinding[] = [];
   const properNouns = new Set(lists.properNouns);
@@ -161,6 +174,13 @@ export function checkVoiceOutput(text: string, lists: VoiceCheckLists = DEFAULT_
     }
   });
 
-  const pass = reasons.length === 0;
-  return { result: pass ? 'pass' : 'fail', pass, reasons, questions };
+  // Only confirmed rules may fail a draft (IP3). Anything else is asked, not flagged.
+  const flagged: VoiceCheckFinding[] = [];
+  for (const f of reasons) {
+    const id = f.rule.slice(0, 4);
+    if (isConfirmedRule(rules, id)) flagged.push(f);
+    else questions.push({ ...f, label: 'candidate', note: `${id} is not confirmed in the registry; asked, not flagged` });
+  }
+  const pass = flagged.length === 0;
+  return { result: pass ? 'pass' : 'fail', pass, reasons: flagged, questions };
 }

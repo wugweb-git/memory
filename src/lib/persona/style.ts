@@ -6,6 +6,7 @@
  */
 
 import type { StyleEnforcementInput, StyleEnforcementResult } from "./types";
+import { compareFacts } from "./voice/factGuard";
 
 const PASSIVE_REGEX = /\b(was|were|is|are|been|being)\s+\w+ed\b/gi;
 
@@ -68,6 +69,20 @@ export function enforcePersonaStyle(input: StyleEnforcementInput): StyleEnforcem
     }
     output = output.replace(/\s{2,}/g, " ").trim();
     if (output.length < before) changes.push("trimmed_filler_phrases");
+  }
+
+  // Facts first (IP7): every number, quote and scope word must survive the pass unchanged.
+  // Any edit that changes or drops one is refused, and the content goes back as it was.
+  const facts = compareFacts(input.content, output);
+  if (!facts.ok) {
+    const lost = facts.lost.length ? `lost ${facts.lost.map((f) => f.text).join(", ")}` : "";
+    const added = facts.added.length ? `added ${facts.added.map((f) => f.text).join(", ")}` : "";
+    return {
+      content: input.content,
+      applied: false,
+      reason: "facts_changed_refused",
+      changes: [`refused_fact_change: ${[lost, added].filter(Boolean).join("; ")}`],
+    };
   }
 
   const applied = changes.length > 0;
