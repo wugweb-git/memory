@@ -475,11 +475,21 @@ model MemoryPacket {
   processing_lock Boolean   @default(false)
   locked_at       DateTime?
 
+  // Shared retry fields. attempt_count / next_retry_at are kept for existing readers
+  // (trace, gate, health), but the pipeline now uses the per-stage fields below.
   attempt_count        Int       @default(0)
   max_retries          Int       @default(3)
   next_retry_at        DateTime?
   last_retried_at      DateTime?
-  retry_classification String? // llm_failure | parse_error | db_error
+  retry_classification String? // llm_failure | parse_error | db_error | stale_lock | permanent | deadline
+
+  // Per-stage retry state (cohort 4): L1 embedding, L2 processing, L2.5 semantic.
+  embedding_attempt_count  Int       @default(0)
+  embedding_next_retry_at  DateTime?
+  processing_attempt_count Int       @default(0)
+  processing_next_retry_at DateTime?
+  semantic_attempt_count   Int       @default(0)
+  semantic_next_retry_at   DateTime?
 
   fallback_used Boolean @default(false)
 
@@ -503,6 +513,7 @@ model MemoryPacket {
   @@index([semantic_status])
   @@index([test_run_id])
   @@index([processing_lock])
+  @@index([processing_status, locked_at])
   @@index([hash])
   @@index([is_public])
   @@map("memory_packets")
@@ -697,6 +708,7 @@ model SemanticObject {
   confidence          Float
   verification_status String   @default("verified") // verified | unverified
   fallback            Boolean  @default(false)
+  source_type         String   @default("llm") // llm | fallback
   processing_state    String   @default("complete") // pending | complete (atomicity)
   timestamp           DateTime @default(now())
   test_run_id         String   @default("PROD")
@@ -704,6 +716,7 @@ model SemanticObject {
   @@index([packet_id])
   @@index([test_run_id])
   @@index([processing_state])
+  @@index([timestamp])
   @@map("semantic_objects")
 }
 
