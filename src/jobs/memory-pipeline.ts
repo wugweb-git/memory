@@ -136,6 +136,8 @@ export async function runEmbeddingWorker(
 
   let embedded = 0;
   let failed = 0;
+  let deferred = 0;
+  let stoppedEarly: string | null = null;
   for (const packet of targets) {
     // Stop starting new packets when the function budget is nearly spent; the rest wait for the next run.
     if (deadline - Date.now() < EMBED_MIN_REMAINING_MS) break;
@@ -146,8 +148,16 @@ export async function runEmbeddingWorker(
         where: { id: packet.id },
         select: { embedding_status: true },
       });
-      if (after?.embedding_status === 'failed') failed += 1;
-      else embedded += 1;
+      const outcome = embedOutcome(after?.embedding_status);
+      if (outcome === 'failed') failed += 1;
+      else if (outcome === 'embedded') embedded += 1;
+      else {
+        // Put back to pending: a transient provider error (rate limit, quota, outage).
+        // The next packet would hit the same wall and lose an attempt for nothing, so stop here.
+        deferred += 1;
+        stoppedEarly = 'provider_unavailable';
+        break;
+      }
     } catch (err: any) {
       failed += 1;
       await prisma.memoryPacket.update({
@@ -156,7 +166,14 @@ export async function runEmbeddingWorker(
       });
     }
   }
-  return { scanned: targets.length, embedded, failed, requeued };
+  return { scanned: targets.length, embedded, failed, deferred, stopped_early: stoppedEarly, requeued };
+}
+
+/** How one packet's embed attempt ended, read from its status afterwards. Only `embedded` is searchable. */
+export function embedOutcome(status: string | null | undefined): 'embedded' | 'failed' | 'deferred' {
+  if (status === 'embedded') return 'embedded';
+  if (status === 'failed') return 'failed';
+  return 'deferred';
 }
 
 /**
