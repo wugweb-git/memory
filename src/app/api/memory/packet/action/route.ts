@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/security/auth';
 import { readJsonObject, badRequest } from '@/lib/validation/http';
 import { postgres as prisma } from '@/lib/db/postgres';
+import { deletePacketCascade, sweepOrphanedPacketRows } from '@/lib/memory/delete';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +19,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'delete') {
-      await prisma.memoryPacket.delete({ where: { id: packet_id } });
+      // Real delete: vectors, signals, activity and retry rows go with the packet, then orphans are swept.
+      const result = await deletePacketCascade(prisma as any, packet_id);
+      if (!result.deleted) {
+        return NextResponse.json({ error: 'Packet not found' }, { status: 404 });
+      }
+      const swept = await sweepOrphanedPacketRows(prisma as any);
+      return NextResponse.json({ ok: true, removed: result.removed, orphans_swept: swept.total });
     } else if (action === 'move_to_blob') {
       await prisma.memoryPacket.update({
         where: { id: packet_id },
@@ -29,8 +36,9 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ ok: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    // Log the detail; never return raw error text to the client (it can carry SQL or connection info).
     console.error('Packet Action API Error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'The packet action could not be completed. Try again.' }, { status: 500 });
   }
 }

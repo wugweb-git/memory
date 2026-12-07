@@ -6,6 +6,7 @@ import { packetText } from './normalization';
 import { EmbeddingStatus, ProcessingError } from './types';
 import { getEmbeddings, embeddingModelName, embedChunksTolerant, isPermanentEmbedFailure, isTransientEmbedFailure, embedRetryDelayMs, MAX_EMBED_ATTEMPTS, assertEmbeddingDimensions } from './embeddings';
 import { rerank, rerankConfigFromEnv } from './rerank';
+import { ACTIVE_PACKET_STATUS } from './visibility';
 
 /** pgvector text literal: '[0.1,0.2,…]' — bound as a parameter, cast with ::vector. */
 function toVectorLiteral(vec: number[]): string {
@@ -232,6 +233,10 @@ export async function retrieve(query: string, filters: any = {}) {
     ? Prisma.sql`AND packet_id IN (SELECT id FROM memory_packets WHERE is_public = true AND sensitivity <> 'restricted')`
     : Prisma.empty;
 
+  // Only active packets are retrievable. Deleting or archiving a packet removes it from search
+  // at once, even if a child row was ever left behind (M2 R4).
+  const activeFilter = Prisma.sql`AND packet_id IN (SELECT id FROM memory_packets WHERE status = ${ACTIVE_PACKET_STATUS})`;
+
   // Vectors (~15-25KB of text each) are only needed for MMR diversity; skip them when it is off.
   const rerankCfg = rerankConfigFromEnv();
   const vectorSelect = rerankCfg.mmr ? Prisma.sql`embedding::text` : Prisma.sql`NULL::text`;
@@ -245,6 +250,7 @@ export async function retrieve(query: string, filters: any = {}) {
     FROM embeddings
     WHERE embedding IS NOT NULL
       AND test_run_id = ${test_run_id}
+      ${activeFilter}
       ${visibilityFilter}
       ${typeFilter}
       ${sourceFilter}

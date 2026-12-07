@@ -37,8 +37,8 @@ export async function GET(req: NextRequest) {
     if (isPrismaConfigError(error)) {
       return NextResponse.json({ packets: [], total: 0, offset: 0, limit: 10, warning: DB_SETUP_HINT });
     }
-    const message = error instanceof Error ? error.message : 'Unknown error';
+    // Log the detail; the client gets a safe message only.
     console.error('Memory List API Error:', error);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Packets could not be loaded. Try again.' }, { status: 500 });
   }
 }

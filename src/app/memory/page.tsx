@@ -37,7 +37,7 @@ type MonitorState = {
   activity: any[];
   documents: any[];
   review_queue: {
-    hold: any[];
+    pending: any[];
     failed: any[];
     correction: any[];
   };
@@ -69,7 +69,8 @@ function packetText(content: unknown): string {
   return t.length > 1500 ? `${t.slice(0, 1500)}…` : t;
 }
 
-type RetrievalHit = { packet_id: string; chunk: string; score: number; source: string; timestamp: string };
+/** Search hit from /api/memory/retrieve: the packet text plus its weighted and raw scores. */
+type RetrievalHit = { packet_id: string; chunk: string; score: number; raw_score: number; source: string; timestamp: string };
 
 function bytesToMb(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
@@ -80,6 +81,7 @@ export default function MemoryControlSurface() {
   const [packets, setPackets] = useState<any[]>([]);
   const [selectedPacket, setSelectedPacket] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'priority'>('newest');
   const [sourceFilter, setSourceFilter] = useState('');
   const [appliedStatus, setAppliedStatus] = useState('');
   const [appliedSource, setAppliedSource] = useState('');
@@ -108,7 +110,7 @@ export default function MemoryControlSurface() {
     try {
       const [monitorRes, packetRes] = await Promise.all([
         fetch(API_ENDPOINTS.memory.monitor.path),
-        fetch(`${API_ENDPOINTS.memory.packets.path}?limit=100&status=${encodeURIComponent(appliedStatus)}&source=${encodeURIComponent(appliedSource.trim())}`)
+        fetch(`${API_ENDPOINTS.memory.packets.path}?limit=100&sort=${sortOrder}&status=${encodeURIComponent(appliedStatus)}&source=${encodeURIComponent(appliedSource.trim())}`)
       ]);
       if (seq !== requestSeq.current) return;
       if (monitorRes.status === 401 || packetRes.status === 401) {
@@ -138,7 +140,7 @@ export default function MemoryControlSurface() {
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
-  }, [appliedSource, appliedStatus]);
+  }, [appliedSource, appliedStatus, sortOrder]);
 
   useEffect(() => {
     fetchMonitor();
@@ -404,11 +406,11 @@ export default function MemoryControlSurface() {
           <ul className="space-y-3">
             {hits.map((h, i) => (
               <li key={`${h.packet_id}-${i}`} className="rounded-xl border border-border-secondary bg-bg-primary p-4">
-                <p className="whitespace-pre-wrap break-words text-sm text-text-primary">{h.chunk}</p>
+                <p className="whitespace-pre-wrap break-words text-sm text-text-primary">{h.chunk || 'No text stored for this match.'}</p>
                 <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-text-tertiary">
                   <span className="font-medium text-text-secondary">{h.source}</span>
-                  {h.timestamp ? <span>{new Date(h.timestamp).toLocaleDateString()}</span> : null}
-                  {typeof h.score === 'number' ? <span>Match {Math.round(h.score * 100)}%</span> : null}
+                  {h.timestamp && !Number.isNaN(new Date(h.timestamp).getTime()) ? <span>{new Date(h.timestamp).toLocaleDateString()}</span> : null}
+                  {typeof (h.raw_score ?? h.score) === 'number' ? <span>Match {Math.round((h.raw_score ?? h.score) * 100)}%</span> : null}
                 </p>
               </li>
             ))}
@@ -462,7 +464,7 @@ export default function MemoryControlSurface() {
                 {loading ? 'Loading…' : `${packets.length} ${packets.length === 1 ? 'packet' : 'packets'}`}
               </p>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
               <label className="block">
                 <span className="mb-1 block text-sm font-medium text-text-primary">Status</span>
                 <select
@@ -472,6 +474,17 @@ export default function MemoryControlSurface() {
                 >
                   <option value="">All statuses</option>
                   {PACKET_STATUSES.map((s) => <option key={s} value={s}>{packetStatusView(s).label}</option>)}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium text-text-primary">Sort by</span>
+                <select
+                  className="min-h-12 w-full min-w-0 rounded-xl border border-border-primary bg-bg-primary px-3 text-base text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value === 'priority' ? 'priority' : 'newest')}
+                >
+                  <option value="newest">Newest first</option>
+                  <option value="priority">Priority, highest first</option>
                 </select>
               </label>
               <label className="block">
