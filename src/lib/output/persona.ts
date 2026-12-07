@@ -1,5 +1,6 @@
 import { postgres } from "@/lib/db/postgres";
 import { appendFixedVoiceRules } from "@/lib/persona/voice/fixedRules";
+import { coveredPoints } from "@/lib/persona/voice/precedence";
 import { buildPersonaBlock, type PersonaBlockInput } from "./persona-block";
 
 export type PersonaContext = PersonaBlockInput & {
@@ -32,7 +33,8 @@ export function renderPersonaPrompt(
   data: PersonaPromptData,
   env: Record<string, string | undefined> = process.env,
 ): string {
-  return appendFixedVoiceRules(buildPersonaBlock(data), env);
+  // A persona line on a point a confirmed rule covers is left out (owner ruling, 2026-12-07).
+  return appendFixedVoiceRules(buildPersonaBlock(data, { covered: coveredPoints(env) }), env);
 }
 
 /** Resolves the Layer 4 Digital Twin persona for a user, with the fixed voice rules. */

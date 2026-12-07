@@ -74,7 +74,7 @@ describe('persona block: plain instructions, not numbers', () => {
   });
 
   it('writes the voice adjectives and bio as plain sentences', () => {
-    const block = buildPersonaBlock({ profile: profileWithStyle, patterns: [], traits: [] });
+    const block = buildPersonaBlock({ profile: profileWithStyle, patterns: [], traits: [] }, { includeVoiceWords: true });
     assert.match(block, /Write like someone who is: direct, calm, exact\./);
     assert.match(block, /Builds product systems for small teams\./);
   });

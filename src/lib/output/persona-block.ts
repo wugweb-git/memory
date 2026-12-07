@@ -6,6 +6,10 @@
  * sentence through the bands below. Pure module: no database imports, so the
  * block can be tested directly. resolvePersona (persona.ts) loads the rows.
  *
+ * Two things can leave a line out (voice/precedence.ts, owner rulings of 2026-12-07):
+ * a confirmed voice rule that covers the same point, and the hold on the
+ * model-written voice words.
+ *
  * Bands (a measure at or above the threshold gets the instruction):
  *   directness        >= 0.6   "Lead with the action. Use imperative verbs."
  *   formality         >= 0.5   "Keep the register formal."
@@ -19,6 +23,7 @@
  */
 
 import { latestPatternsByType, type PatternRow } from "../persona/pattern-cleanup";
+import { NO_POINTS, PERSONA_VOICE_WORDS_IN_PROMPTS, type PersonaPoint } from "../persona/voice/precedence";
 
 export { latestPatternsByType };
 
@@ -46,28 +51,56 @@ const endSentence = (s: string) => s.replace(/[.\s]+$/, "");
 // IP8: the three voice lines below are candidates, not owner rulings (registry APP-01 to APP-03,
 // src/lib/persona/voice/ruleRegistry.ts). They are the empty-persona fallback only: a persona present
 // emits its own instructions and the fixed voice rules block, never these lines.
-const BASE_BLOCK = `BASE PERSONALITY:
-Tone: Professional, punchy, high-signal, zero fluff.
-Format: Short sentences. Max 2 sentences per paragraph. Structured with clean dividers.
-Guardrails: Do not use generic motivational quotes, passive voice, corporate buzzwords.`;
+// A part whose point a confirmed voice rule covers is left out (owner ruling, 2026-12-07:
+// a confirmed rule wins in code; see voice/precedence.ts). With nothing covered the block
+// is word for word what it was.
+function baseBlock(covered: ReadonlySet<PersonaPoint>): string {
+  const tone = ["Professional", "punchy", "high-signal", ...(covered.has("filler") ? [] : ["zero fluff"])];
+  const format = [
+    ...(covered.has("sentenceLength") ? [] : ["Short sentences."]),
+    "Max 2 sentences per paragraph.",
+    "Structured with clean dividers.",
+  ];
+  const guardrails = [
+    ...(covered.has("motivational") ? [] : ["generic motivational quotes"]),
+    ...(covered.has("activeVoice") ? [] : ["passive voice"]),
+    ...(covered.has("jargon") ? [] : ["corporate buzzwords"]),
+  ];
+  return [
+    "BASE PERSONALITY:",
+    `Tone: ${tone.join(", ")}.`,
+    `Format: ${format.join(" ")}`,
+    ...(guardrails.length ? [`Guardrails: Do not use ${guardrails.join(", ")}.`] : []),
+  ].join("\n");
+}
 
-function structureRule(s: Rec): string[] {
+/** What the caller decides about the block. Defaults leave every persona line in. */
+export interface PersonaBlockOptions {
+  /** Points a confirmed voice rule covers; the persona's own line on each is left out. */
+  covered?: ReadonlySet<PersonaPoint>;
+  /** Model-written voice words in the prompt. Defaults to PERSONA_VOICE_WORDS_IN_PROMPTS (off). */
+  includeVoiceWords?: boolean;
+}
+
+function structureRule(s: Rec, covered: ReadonlySet<PersonaPoint>): string[] {
   const out: string[] = [];
   const avg = num(s.avgSentenceLength);
-  if (avg !== null && avg <= 14) out.push("Keep sentences under 15 words.");
-  if (avg !== null && avg >= 22) out.push("Break long sentences into two.");
+  if (!covered.has("sentenceLength")) {
+    if (avg !== null && avg <= 14) out.push("Keep sentences under 15 words.");
+    if (avg !== null && avg >= 22) out.push("Break long sentences into two.");
+  }
   if (s.usesBullets === true) out.push("Prefer short bulleted lists for steps.");
   return out;
 }
 
-function toneRule(t: Rec): string[] {
+function toneRule(t: Rec, covered: ReadonlySet<PersonaPoint>): string[] {
   const out: string[] = [];
   const direct = num(t.directness);
   if (direct !== null && direct >= 0.6) out.push("Lead with the action. Use imperative verbs.");
   const formal = num(t.formality);
   if (formal !== null && formal >= 0.5) out.push("Keep the register formal.");
   const passive = num(t.passiveLikelihood);
-  if (passive !== null && passive >= 0.5) out.push("Use active voice.");
+  if (passive !== null && passive >= 0.5 && !covered.has("activeVoice")) out.push("Use active voice.");
   return out;
 }
 
@@ -89,11 +122,13 @@ function traitRules(traits: PersonaBlockInput["traits"]): string[] {
   return out;
 }
 
-export function buildPersonaBlock(input: PersonaBlockInput): string {
+export function buildPersonaBlock(input: PersonaBlockInput, opts: PersonaBlockOptions = {}): string {
   const { profile, traits } = input;
   const patterns = latestPatternsByType(input.patterns);
+  const covered = opts.covered ?? NO_POINTS;
+  const includeVoiceWords = opts.includeVoiceWords ?? PERSONA_VOICE_WORDS_IN_PROMPTS;
 
-  if (!profile && patterns.length === 0 && traits.length === 0) return BASE_BLOCK;
+  if (!profile && patterns.length === 0 && traits.length === 0) return baseBlock(covered);
 
   const comm = obj(profile?.communicationStyle);
   const writing = obj(profile?.writingStyle);
@@ -111,7 +146,8 @@ export function buildPersonaBlock(input: PersonaBlockInput): string {
   const name = clip(profile?.displayName, 80);
   if (name) lines.push(`Display name: ${name}.`);
 
-  const voice = clip(synthesis.voice, MAX_VOICE);
+  // Held until the owner rules on the words (2026-12-07): see PERSONA_VOICE_WORDS_IN_PROMPTS.
+  const voice = includeVoiceWords ? clip(synthesis.voice, MAX_VOICE) : null;
   if (voice) lines.push(`Write like someone who is: ${endSentence(voice)}.`);
 
   const bio = clip(writing.bioSummary, MAX_BIO);
@@ -129,9 +165,9 @@ export function buildPersonaBlock(input: PersonaBlockInput): string {
 
   // Writing rules: at most one bullet per pattern type, plus one for traits.
   const bullets: string[] = [];
-  const structureLine = structureRule(structure).join(" ");
+  const structureLine = structureRule(structure, covered).join(" ");
   if (structureLine) bullets.push(`- ${structureLine}`);
-  const toneLine = toneRule(tone).join(" ");
+  const toneLine = toneRule(tone, covered).join(" ");
   if (toneLine) bullets.push(`- ${toneLine}`);
   const abstractionLine = abstractionRule(abstraction).join(" ");
   if (abstractionLine) bullets.push(`- ${abstractionLine}`);

@@ -2,6 +2,7 @@ import { postgres } from '@/lib/db/postgres';
 import { IDENTITY_CONFIG } from '@/config/identity';
 import { buildStyleHints, mergeHintTraits } from './styleHints';
 import { appendFixedVoiceRules } from './voice/fixedRules';
+import { coveredPoints, type PersonaPoint } from './voice/precedence';
 
 /**
  * Loads L4 persona and returns the STYLE HINTS block followed by the owner's fixed
@@ -15,15 +16,21 @@ export async function loadStyleHints(
   userId: string = IDENTITY_CONFIG.DEFAULT_USER_ID,
   timeoutMs = 800,
   deps: {
-    loadPersona?: (userId: string, timeoutMs: number) => Promise<string>;
+    loadPersona?: (userId: string, timeoutMs: number, covered: ReadonlySet<PersonaPoint>) => Promise<string>;
     env?: Record<string, string | undefined>;
   } = {},
 ): Promise<string> {
   const loadPersona = deps.loadPersona ?? loadPersonaStyleHints;
-  return appendFixedVoiceRules(await loadPersona(userId, timeoutMs), deps.env ?? process.env);
+  const env = deps.env ?? process.env;
+  // A hint on a point a confirmed rule covers is left out (owner ruling, 2026-12-07).
+  return appendFixedVoiceRules(await loadPersona(userId, timeoutMs, coveredPoints(env)), env);
 }
 
-async function loadPersonaStyleHints(userId: string, timeoutMs: number): Promise<string> {
+async function loadPersonaStyleHints(
+  userId: string,
+  timeoutMs: number,
+  covered: ReadonlySet<PersonaPoint>,
+): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const work = (async () => {
@@ -39,7 +46,7 @@ async function loadPersonaStyleHints(userId: string, timeoutMs: number): Promise
         traits: mergeHintTraits(
           behavioral.map((b) => ({ traitName: b.traitName, traitValue: b.traitValue, confidence: b.confidence })),
         ),
-      });
+      }, { covered });
     })();
     work.catch(() => {});
     const timeout = new Promise<string>((resolve) => {

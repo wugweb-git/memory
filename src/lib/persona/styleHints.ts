@@ -2,6 +2,8 @@
  * Pure builder for the short STYLE HINTS block appended to the chat system prompt.
  * No I/O here so it is unit-testable. Only confident (>= 0.4) fields are used.
  */
+import { NO_POINTS, PERSONA_VOICE_WORDS_IN_PROMPTS, isCoveredDescriptor, type PersonaPoint } from './voice/precedence';
+
 export const STYLE_HINT_MIN_CONFIDENCE = 0.4;
 export const STYLE_HINT_MAX_CHARS = 600;
 
@@ -12,13 +14,22 @@ export interface StyleHintInput {
   traits?: Array<{ trait: string; score: number; confidence?: number | null }>;
 }
 
+/** What the caller decides about the hints. Defaults leave every style descriptor in. */
+export interface StyleHintOptions {
+  /** Points a confirmed voice rule covers; a descriptor on one of them is left out. */
+  covered?: ReadonlySet<PersonaPoint>;
+  /** Model-written voice words in the hints. Defaults to PERSONA_VOICE_WORDS_IN_PROMPTS (off). */
+  includeVoiceWords?: boolean;
+}
+
 /** Flatten a JSON style field into a few short plain-text descriptors (never a raw dump). */
-function describeStyle(value: unknown): string[] {
+function describeStyle(value: unknown, covered: ReadonlySet<PersonaPoint>, includeVoiceWords: boolean): string[] {
   const out: string[] = [];
   const push = (s: unknown) => {
     if (typeof s !== 'string') return;
     const t = s.replace(/\s+/g, ' ').trim();
-    if (t && t.length <= 40 && /^[\p{L}\p{N} ,'\/&-]+$/u.test(t)) out.push(t);
+    // A descriptor on a point a confirmed rule covers is left out (owner ruling, 2026-12-07).
+    if (t && t.length <= 40 && /^[\p{L}\p{N} ,'\/&-]+$/u.test(t) && !isCoveredDescriptor(t, covered)) out.push(t);
   };
   if (typeof value === 'string') push(value);
   else if (Array.isArray(value)) value.slice(0, 4).forEach(push);
@@ -29,10 +40,12 @@ function describeStyle(value: unknown): string[] {
     const synthesis = obj.synthesis;
     if (synthesis && typeof synthesis === 'object') {
       const s = synthesis as Record<string, unknown>;
-      if (typeof s.voice === 'string') s.voice.split(',').slice(0, 4).forEach(push);
+      // The model-written voice words are held until the owner rules on them (2026-12-07).
+      if (includeVoiceWords && typeof s.voice === 'string') s.voice.split(',').slice(0, 4).forEach(push);
       if (Array.isArray(s.strengths)) s.strengths.slice(0, 2).forEach(push);
     }
     for (const k of ['tone', 'style', 'voice', 'formality', 'verbosity', 'keywords', 'traits']) {
+      if (k === 'voice' && !includeVoiceWords) continue;
       const v = obj[k];
       if (Array.isArray(v)) v.slice(0, 3).forEach(push);
       else push(v);
@@ -56,13 +69,15 @@ export function mergeHintTraits(
   return Array.from(byName.values()).filter((t) => !NON_STYLE_TRAITS.has(t.trait));
 }
 
-export function buildStyleHints(input: StyleHintInput | null | undefined): string {
+export function buildStyleHints(input: StyleHintInput | null | undefined, opts: StyleHintOptions = {}): string {
   if (!input) return '';
+  const covered = opts.covered ?? NO_POINTS;
+  const includeVoiceWords = opts.includeVoiceWords ?? PERSONA_VOICE_WORDS_IN_PROMPTS;
   const profileConfident =
     typeof input.confidenceScore === 'number' && input.confidenceScore >= STYLE_HINT_MIN_CONFIDENCE;
 
-  const comm = profileConfident ? describeStyle(input.communicationStyle) : [];
-  const writing = profileConfident ? describeStyle(input.writingStyle) : [];
+  const comm = profileConfident ? describeStyle(input.communicationStyle, covered, includeVoiceWords) : [];
+  const writing = profileConfident ? describeStyle(input.writingStyle, covered, includeVoiceWords) : [];
   const traits = (input.traits ?? [])
     .filter(
       (t) =>
@@ -74,7 +89,8 @@ export function buildStyleHints(input: StyleHintInput | null | undefined): strin
     )
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
-    .map((t) => t.trait.replace(/[_-]/g, ' '));
+    .map((t) => t.trait.replace(/[_-]/g, ' '))
+    .filter((t) => !isCoveredDescriptor(t, covered));
 
   const parts: string[] = [];
   if (comm.length) parts.push(`communication: ${comm.join(', ')}`);

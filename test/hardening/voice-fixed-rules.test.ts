@@ -10,6 +10,7 @@ import {
 } from '../../src/lib/persona/voice/fixedRules.ts';
 import { renderPersonaPrompt } from '../../src/lib/output/persona.ts';
 import { buildPersonaBlock } from '../../src/lib/output/persona-block.ts';
+import { coveredPoints } from '../../src/lib/persona/voice/precedence.ts';
 import { STYLE_HINT_MAX_CHARS, buildStyleHints } from '../../src/lib/persona/styleHints.ts';
 import { loadStyleHints } from '../../src/lib/persona/styleHintsLoader.ts';
 import { checkVoiceOutput, DEFAULT_VOICE_CHECK_LISTS } from '../../src/lib/persona/voice/outputCheck.ts';
@@ -63,9 +64,13 @@ describe('fixed owner rules', () => {
 describe('persona prompt block', () => {
   it('keeps the base persona as the fallback, then adds the fixed rules', () => {
     const out = renderPersonaPrompt(EMPTY, ON);
-    assert.match(out, /^BASE PERSONALITY:\nTone: Professional, punchy, high-signal, zero fluff\./);
-    assert.match(out, /Guardrails: Do not use generic motivational quotes, passive voice, corporate buzzwords\./);
+    // With the fixed rules on, fallback parts a confirmed rule covers are left out (owner, 2026-12-07).
+    assert.match(out, /^BASE PERSONALITY:\nTone: Professional, punchy, high-signal\.\nFormat: Max 2 sentences per paragraph\./);
+    assert.doesNotMatch(out, /Guardrails:|zero fluff|Short sentences\./);
     assert.ok(out.endsWith(buildFixedVoiceRulesBlock(ON)));
+    const off = renderPersonaPrompt(EMPTY, OFF);
+    assert.match(off, /^BASE PERSONALITY:\nTone: Professional, punchy, high-signal, zero fluff\./);
+    assert.match(off, /Guardrails: Do not use generic motivational quotes, passive voice, corporate buzzwords\./);
   });
 
   it('adds the fixed rules after the digital twin profile (plain instructions, R6)', () => {
@@ -83,7 +88,8 @@ describe('persona prompt block', () => {
       const off = renderPersonaPrompt(data, OFF);
       assert.equal(off, buildPersonaBlock(data));
       assert.doesNotMatch(off, /FIXED VOICE RULES/);
-      assert.equal(renderPersonaPrompt(data, ON), `${off}\n\n${buildFixedVoiceRulesBlock(ON)}`);
+      const on = buildPersonaBlock(data, { covered: coveredPoints(ON) });
+      assert.equal(renderPersonaPrompt(data, ON), `${on}\n\n${buildFixedVoiceRulesBlock(ON)}`);
     }
   });
 });

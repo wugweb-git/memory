@@ -3,6 +3,8 @@ import { loadPersonaContext, resolvePersona } from "./persona";
 import { postgres } from "../db/postgres";
 import { enforcePersonaStyle } from "@/lib/persona/style";
 import { draftStyleFor, lengthRuleFor } from "./draft-style";
+import { draftRulesBlock } from "./draft-rules";
+import { coveredPoints } from "@/lib/persona/voice/precedence";
 import { resolveDraftLength } from "@/lib/persona/adaptive-defaults";
 import { getAdaptiveUiContext } from "@/lib/adaptive-ui/context";
 import { persistFingerprint } from "@/lib/persona/fingerprint";
@@ -69,13 +71,7 @@ export async function generateArtifact(params: {
     "${sourceContent}"
 
     RULES:
-    1. Adopt the user's voice PERFECTLY.
-    2. SHORT sentences only.
-    3. NO FLUFF. NO generic "hooks" or corporate "In today's world" intros.
-    4. DIRECT, high-signal tone.
-    5. The output must be ready to publish immediately.
-    6. Platform Rules: ${PLATFORM_CONSTRAINTS[platform]}
-${lengthRuleFor(platform, length.words)}
+${draftRulesBlock(PLATFORM_CONSTRAINTS[platform], lengthRuleFor(platform, length.words), coveredPoints())}
 
     OUTPUT:
     Return only the content of the post. No markdown headers. No commentary.
