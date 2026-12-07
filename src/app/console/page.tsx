@@ -10,6 +10,7 @@ import { AppShell } from '@/app/component/AppShell';
 import { useDashboardData } from '@/app/hooks/useDashboardData';
 import { UI_API } from '@/lib/api/endpoints';
 import { Card, Skeleton, PageHeader } from '@/components/ui/primitives';
+import { SemanticBlock } from './SemanticBlock';
 
 /* ── Error boundary ───────────────────────────────────────────── */
 class SectionErrorBoundary extends React.Component<
@@ -339,6 +340,7 @@ export default function ConsolePage() {
               </button>
             ) : null}
           </section>
+          <SemanticBlock />
         </div>
       </SectionErrorBoundary>
       </div>

@@ -26,6 +26,7 @@ export const API_ENDPOINTS = {
     diagnose: { path: '/api/admin/diagnose', methods: ['POST'] as const },
     sandboxTest: { path: '/api/admin/sandbox-test', methods: ['GET'] as const },
     semanticDiagnose: { path: '/api/admin/semantic-diagnose', methods: ['POST'] as const },
+    semanticCleanup: { path: '/api/admin/semantic-cleanup', methods: ['POST'] as const },
     personaHealth: { path: '/api/admin/persona-health', methods: ['GET'] as const },
     modelHealth: { path: '/api/admin/model-health', methods: ['GET'] as const },
     outputHealth: { path: '/api/admin/output-health', methods: ['GET'] as const },
@@ -139,6 +140,8 @@ export const API_ENDPOINTS = {
     search: { path: '/api/semantic/search', methods: ['GET'] as const },
     graph: { path: '/api/semantic/graph', methods: ['GET'] as const },
     timeline: { path: '/api/semantic/timeline', methods: ['GET'] as const },
+    packet: { path: '/api/semantic/packet', methods: ['GET'] as const },
+    health: { path: '/api/semantic/health', methods: ['GET'] as const },
   },
   system: {
     features: { path: '/api/system/features', methods: ['GET', 'PATCH'] as const },
