@@ -10,6 +10,7 @@
  *     → behavioral traits (confidence-weighted momentum)
  *     → LLM synthesis (voice summary — best-effort, heuristics stand alone)
  *     → evolvePersonaField × {communication, writing, decision}Style
+ *     → one confidence update (rebuildConfidenceDelta: evidence × agreement), not one per field
  *
  * Guardrails preserved: AI-contamination gate, confidence-gated evolution,
  * everything logged to persona_evolution_logs (reversible).
@@ -17,8 +18,9 @@
 
 import { postgres } from '@/lib/db/postgres';
 import { extractPersonaEvidence } from './extractor';
-import { evolvePersonaField } from './evolution';
+import { applyConfidenceChange, evolvePersonaField } from './evolution';
 import { updateBehavioralTrait } from './behavior';
+import { rebuildConfidenceDelta } from './confidence';
 import { isVerifiedHuman } from './fingerprint';
 import { collectProfileRebuildText } from './rebuild-source';
 import { buildRebuildText } from './rebuild-text';
@@ -127,6 +129,8 @@ export async function rebuildPersona(params: {
     ['directness', tone.directness],
     ['urgency_bias', tone.urgency],
   ];
+  const priorRows = await postgres.behavioralTrait.findMany({ where: { userId } });
+  const priorTraits: Record<string, number> = Object.fromEntries(priorRows.map((r) => [r.traitName, r.traitValue]));
   const traits: Array<{ traitName: string; traitValue: number }> = [];
   for (const [traitName, observedValue] of traitInputs) {
     const t = (await updateBehavioralTrait({
@@ -180,7 +184,7 @@ export async function rebuildPersona(params: {
     reason: 'persona_rebuild',
     confidenceWeight: evidenceStrength,
   });
-  const evolved = await evolvePersonaField({
+  await evolvePersonaField({
     userId,
     field: 'decisionStyle',
     nextValue: decisionStyle,
@@ -188,7 +192,15 @@ export async function rebuildPersona(params: {
     confidenceWeight: evidenceStrength,
   });
 
-  // 6. Display name from the public profile
+  // 6. One confidence update for the whole rebuild: evidence strength × agreement with the prior reading.
+  const traitAfter: Record<string, number> = Object.fromEntries(traits.map((t) => [t.traitName, t.traitValue]));
+  const confidence = await applyConfidenceChange({
+    userId,
+    delta: rebuildConfidenceDelta({ evidenceStrength, traitBefore: priorTraits, traitAfter }),
+    reason: 'persona_rebuild',
+  });
+
+  // 7. Display name from the public profile
   const profile = await postgres.profile.findFirst({ where: { username } }).catch(() => null);
   if (profile?.displayName) {
     await postgres.personaProfile.update({
@@ -210,6 +222,6 @@ export async function rebuildPersona(params: {
     },
     traits,
     synthesis,
-    confidenceScore: evolved.nextConfidence,
+    confidenceScore: confidence.after,
   };
 }

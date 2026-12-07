@@ -18,6 +18,7 @@ import { collectProfileRebuildText } from "@/lib/persona/rebuild-source";
 import { isVerifiedHuman } from "@/lib/persona/fingerprint";
 import { rebuildPersona } from "@/lib/persona/rebuild";
 import { buildRebuildText } from "@/lib/persona/rebuild-text";
+import { applyWeeklyDecay } from "@/lib/persona/evolution";
 
 export const MIN_SOURCE_TEXT = 40; // matches rebuild.ts gate
 export const CONFIDENCE_FLOOR = 0.4; // matches evolvePersonaField gate
@@ -60,6 +61,8 @@ export interface PersonaEvolutionResult {
   usersProcessed: number;
   evolutionsApplied: number;
   skipped?: string;
+  /** Weekly decay applied on a no-new-evidence day (steps 0 when nothing was due). */
+  decay?: { steps: number; delta: number };
   errors: string[];
 }
 
@@ -68,6 +71,7 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
   let usersProcessed = 0;
   let evolutionsApplied = 0;
   let skipped: string | undefined;
+  let decay: { steps: number; delta: number } | undefined;
   const userId = IDENTITY_CONFIG.DEFAULT_USER_ID; // single-owner system
 
   try {
@@ -98,6 +102,10 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
     const pre = decideEvolution({ textLength: text.length, hash, lastHash, strength, verifiedHuman: true });
     if (pre.action === "skip") {
       skipped = pre.reason;
+      // No new evidence: confidence decays one step per elapsed week (own log row, floor 0.3).
+      if (pre.reason === "no_new_evidence" && last) {
+        decay = await applyWeeklyDecay({ userId, lastEvidenceAt: last.createdAt });
+      }
     } else {
       const verified = await isVerifiedHuman({ userId, text });
       const decision = decideEvolution({ textLength: text.length, hash, lastHash, strength, verifiedHuman: verified });
@@ -126,5 +134,5 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
     errors.push(`Job error: ${(err as Error).message}`);
   }
 
-  return { ok: errors.length === 0, job: "persona-evolution", usersProcessed, evolutionsApplied, skipped, errors };
+  return { ok: errors.length === 0, job: "persona-evolution", usersProcessed, evolutionsApplied, skipped, decay, errors };
 }

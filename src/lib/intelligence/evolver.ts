@@ -1,4 +1,6 @@
 import { postgres } from "../db/postgres";
+import { applyConfidenceChange } from "../persona/evolution";
+import { feedbackConfidenceDelta } from "../persona/confidence";
 
 /**
  * L4 Evolution Engine
@@ -31,8 +33,10 @@ export class EvolutionEngine {
       await this.correctBehavior(userId, decision);
     }
 
-    // 3. Increment Occurrences for Confidence calculation
-    await this.updateTraitConfidence(userId, decision, feedbackType);
+    // 3. Confidence moves only on accepted or rejected feedback (ignored changes nothing).
+    if (feedbackType === 'accepted' || feedbackType === 'rejected') {
+      await this.updateTraitConfidence(userId, decision, feedbackType);
+    }
   }
 
   private static async reinforceBehavior(userId: string, decision: any) {
@@ -72,18 +76,11 @@ export class EvolutionEngine {
   }
 
   private static async updateTraitConfidence(userId: string, decision: any, type: string) {
-    // Basic logic to increase system confidence in the model as more data arrives
-    await postgres.personaProfile.upsert({
-      where: { userId },
-      update: { confidenceScore: { increment: 0.01 }, updatedAt: new Date() },
-      create: { 
-        userId, 
-        displayName: "Identity Model",
-        communicationStyle: { tone: "strategic", style: "structured" },
-        writingStyle: { default: "concise" },
-        decisionStyle: { mode: "adaptive" },
-        confidenceScore: 0.55,
-      }
+    // Accepted raises, rejected lowers, clamped 0..1 and logged (see persona/confidence.ts).
+    await applyConfidenceChange({
+      userId,
+      delta: feedbackConfidenceDelta(type as 'accepted' | 'rejected'),
+      reason: `brain_feedback:${type}`,
     });
   }
 }
