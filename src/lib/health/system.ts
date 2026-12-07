@@ -61,10 +61,20 @@ export async function buildSystemHealth(now = new Date()) {
 
   // Self-test connectors are not real sources, so they are left out of integrations and of L0's sync time.
   const realSources = sources.filter((s) => !isSelfTestSource(s.name));
-  const lastSourceSync = realSources.reduce<Date | null>(
-    (latest, s) => (s.last_sync && (!latest || s.last_sync > latest) ? s.last_sync : latest),
-    null,
-  );
+  // Connectors record their sync time in scheduler_state (`connector:<id>` -> lastSyncAt), not in
+  // `sources.last_sync`, so read both and take the latest.
+  const connectorRows = await prisma.schedulerState
+    .findMany({ where: { key: { startsWith: 'connector:' } }, select: { value: true } })
+    .catch(() => [] as Array<{ value: unknown }>);
+  const syncTimes: Date[] = [
+    ...realSources.map((s) => s.last_sync).filter((d): d is Date => d instanceof Date),
+    ...connectorRows
+      .map((r) => (r.value as { lastSyncAt?: string | null } | null)?.lastSyncAt)
+      .filter((v): v is string => typeof v === 'string')
+      .map((v) => new Date(v))
+      .filter((d) => !Number.isNaN(d.getTime())),
+  ];
+  const lastSourceSync = syncTimes.reduce<Date | null>((latest, d) => (!latest || d > latest ? d : latest), null);
 
   const totalPackets = memoryStats.total;
   const failedJobs = memoryStats.processing_failed;
