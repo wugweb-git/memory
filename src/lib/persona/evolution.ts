@@ -13,6 +13,7 @@
 import { postgres } from "@/lib/db/postgres";
 import type { EvolutionResult } from "./types";
 import { decayStep, rollbackConfidence } from "./confidence";
+import { TRAIT_FIELD_PREFIX, planRebuildRollback, rebuildTag, rollbackTag, type LogRow } from "./rebuild-log";
 
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
 
@@ -192,6 +193,94 @@ export async function rollbackPersonaField(params: {
   });
 
   return true;
+}
+
+/**
+ * Undo one whole rebuild: the three style fields, the confidence change and all six
+ * traits (value, confidence, evidence count). The plan comes from planRebuildRollback;
+ * the restore runs in one transaction and is logged as a "rollback:<rebuildId>" group.
+ */
+export async function rollbackRebuild(params: {
+  userId: string;
+  rebuildId: string;
+}): Promise<
+  | { ok: false; reason: "not_found" | "already_rolled_back" }
+  | { ok: true; fields: string[]; traits: string[]; confidenceDelta: number }
+> {
+  const { userId, rebuildId } = params;
+
+  const rows = (await postgres.personaEvolutionLog.findMany({
+    where: { userId, reason: { in: [rebuildTag(rebuildId), rollbackTag(rebuildId)] } },
+    orderBy: { createdAt: "asc" },
+  })) as unknown as LogRow[];
+
+  const plan = planRebuildRollback(rebuildId, rows);
+  if (!plan.ok) return plan;
+
+  return postgres.$transaction(async (tx) => {
+    const profile = await tx.personaProfile.upsert({
+      where: { userId },
+      update: {},
+      create: { userId, confidenceScore: 0.5 },
+    });
+    const currentTraits = await tx.behavioralTrait.findMany({ where: { userId } });
+    const logs: Array<Record<string, unknown>> = [];
+
+    for (const { field, value } of plan.fields) {
+      const current = (profile as Record<string, unknown>)[field];
+      await tx.personaProfile.update({ where: { userId }, data: { [field]: value as unknown as any } });
+      logs.push({ changedField: field, oldValue: current ?? {}, newValue: value, confidenceDelta: 0 });
+    }
+
+    const confidenceBefore = profile.confidenceScore ?? 0.5;
+    const confidenceAfter = rollbackConfidence(confidenceBefore, plan.confidenceDelta);
+    if (confidenceAfter !== confidenceBefore) {
+      await tx.personaProfile.update({ where: { userId }, data: { confidenceScore: confidenceAfter } });
+    }
+    logs.push({
+      changedField: CONFIDENCE_FIELD,
+      oldValue: { confidenceScore: confidenceBefore },
+      newValue: { confidenceScore: confidenceAfter },
+      confidenceDelta: confidenceAfter - confidenceBefore,
+    });
+
+    for (const { traitName, restore } of plan.traits) {
+      const current = currentTraits.find((t) => t.traitName === traitName);
+      const before = current
+        ? { traitValue: current.traitValue, confidence: current.confidence, evidenceCount: current.evidenceCount }
+        : { absent: true };
+      if (restore === null) {
+        await tx.behavioralTrait.deleteMany({ where: { userId, traitName } });
+        logs.push({ changedField: `${TRAIT_FIELD_PREFIX}${traitName}`, oldValue: before, newValue: { absent: true }, confidenceDelta: 0 });
+      } else {
+        await tx.behavioralTrait.upsert({
+          where: { userId_traitName: { userId, traitName } },
+          update: { traitValue: restore.traitValue, confidence: restore.confidence, evidenceCount: restore.evidenceCount },
+          create: { userId, traitName, traitValue: restore.traitValue, confidence: restore.confidence, evidenceCount: restore.evidenceCount, sourceLayer: "rollback" },
+        });
+        logs.push({ changedField: `${TRAIT_FIELD_PREFIX}${traitName}`, oldValue: before, newValue: restore, confidenceDelta: 0 });
+      }
+    }
+
+    for (const entry of logs) {
+      await tx.personaEvolutionLog.create({
+        data: {
+          userId,
+          reason: rollbackTag(rebuildId),
+          ...entry,
+          oldValue: entry.oldValue as unknown as any,
+          newValue: entry.newValue as unknown as any,
+        } as any,
+      });
+    }
+
+    return {
+      ok: true as const,
+      fields: plan.fields.map((f) => f.field),
+      traits: plan.traits.map((t) => t.traitName),
+      confidenceDelta: confidenceAfter - confidenceBefore,
+    };
+  });
 }
 
 export async function getEvolutionTimeline(userId: string, limit = 20) {

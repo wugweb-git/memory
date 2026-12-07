@@ -8,9 +8,10 @@ import { timeoutSignal } from '@/lib/ui/fetch-timeout';
 import { AppToastContainer } from '@/app/component/AppToastContainer';
 import { EmptyState, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog, buildRollbackDescription, useConfirm } from '@/components/ui/confirm-dialog';
+import { describeReason, groupTimeline, rollbackIdOf, type LogRow } from '@/lib/persona/rebuild-log';
 
 type Trait = { id: string; traitName: string; traitValue: number; confidence: number; evidenceCount: number };
-type EvolutionLog = { id: string; changedField: string | null; reason: string | null; confidenceDelta: number | null; createdAt: string };
+type EvolutionLog = { id: string; changedField: string | null; oldValue: unknown; newValue: unknown; reason: string | null; confidenceDelta: number | null; createdAt: string };
 type AdaptiveProfile = { uiDensity: string; preferredMode: string | null; preferredOutputLength: string | null; preferredNavigationStyle: string | null };
 type PersonaProfile = { displayName?: string | null; confidenceScore?: number; communicationStyle?: unknown; writingStyle?: unknown; decisionStyle?: unknown };
 
@@ -115,6 +116,9 @@ export default function PersonaIntelligencePage() {
   const [rebuilding, setRebuilding] = useState(false);
   const [userId, setUserId] = useState<string>('');
   const rollbackConfirm = useConfirm<{ logId: string; field: string; createdAt: string }>();
+  const rebuildConfirm = useConfirm<{ rebuildId: string; createdAt: string; changes: number }>();
+  // Rebuilds that already have a rollback group in the timeline.
+  const rolledBackIds = new Set(timeline.map((l) => rollbackIdOf(l.reason)).filter((x): x is string => !!x));
 
   useEffect(() => {
     const { userId: resolved } = resolveUserId();
@@ -236,6 +240,32 @@ export default function PersonaIntelligencePage() {
     } finally {
       setSaving(false);
       rollbackConfirm.close();
+    }
+  }
+
+  async function rollbackRebuild(rebuildId: string) {
+    setOrigin('top');
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/persona/rollback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rebuildId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(res.status === 401 ? 'Your session has ended. Sign in again, then retry.' : data.error ?? 'Rollback failed. Try again.');
+        return;
+      }
+      setNotice('Rolled back the whole rebuild.');
+      await fetchData(userId);
+    } catch {
+      setError('Rollback failed. Check your connection and try again.');
+    } finally {
+      setSaving(false);
+      rebuildConfirm.close();
     }
   }
 
@@ -410,11 +440,43 @@ export default function PersonaIntelligencePage() {
           <EmptyState title="No changes yet" hint="When your persona changes, each change is listed here and can be rolled back." />
         ) : (
           <ul className="space-y-2 max-h-64 overflow-y-auto pr-1" tabIndex={0} aria-label="Evolution timeline entries">
-            {timeline.map((log) => (
+            {groupTimeline(timeline as LogRow[]).map((entry) => {
+              if (entry.kind === 'rebuild') {
+                const confidenceRow = entry.rows.find((r) => r.changedField === 'confidence');
+                const rebuildDelta = Number(confidenceRow?.confidenceDelta ?? 0);
+                const undone = rolledBackIds.has(entry.rebuildId);
+                return (
+                  <li key={`rebuild-${entry.rebuildId}`} className="flex items-start justify-between bg-bg-secondary rounded-xl p-3 gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-sm font-semibold text-text-primary">Rebuild</p>
+                      <p className="text-xs text-text-secondary">{undone ? 'Rolled back' : `${entry.rows.length} changes: style, confidence and traits`}</p>
+                      {!undone && (
+                        <button
+                          type="button"
+                          onClick={() => rebuildConfirm.ask({ rebuildId: entry.rebuildId, createdAt: String(entry.createdAt), changes: entry.rows.length })}
+                          disabled={saving}
+                          className="inline-flex min-h-11 items-center -ml-2 px-2 rounded-lg text-sm font-semibold text-accent-ink underline underline-offset-4 hover:bg-bg-tertiary disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        >
+                          Roll back this rebuild
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className={`text-xs font-semibold tabular-nums ${rebuildDelta >= 0 ? 'text-success' : 'text-danger'}`}>
+                        <span className="sr-only">Confidence change </span>
+                        {rebuildDelta >= 0 ? '+' : '−'}{Math.abs(Math.round(rebuildDelta * 100))}%
+                      </span>
+                      <p className="text-xs text-text-secondary">{entry.createdAt ? new Date(entry.createdAt as string).toLocaleDateString() : ''}</p>
+                    </div>
+                  </li>
+                );
+              }
+              const log = entry.row as EvolutionLog;
+              return (
               <li key={log.id} className="flex items-start justify-between bg-bg-secondary rounded-xl p-3 gap-3">
                 <div className="space-y-0.5 min-w-0">
                   <p className="text-sm font-semibold text-text-primary">{log.changedField ? (STYLE_LABEL[log.changedField] ?? humanize(log.changedField)) : 'General'}</p>
-                  <p className="text-xs text-text-secondary">{log.reason || 'No reason recorded'}</p>
+                  <p className="text-xs text-text-secondary">{describeReason(log.reason)}</p>
                   {log.changedField && ROLLBACK_FIELDS.includes(log.changedField) && log.reason !== 'rollback' && (
                     <button
                       type="button"
@@ -435,7 +497,8 @@ export default function PersonaIntelligencePage() {
                   <p className="text-xs text-text-secondary">{log.createdAt ? new Date(log.createdAt).toLocaleDateString() : ''}</p>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
@@ -520,6 +583,23 @@ export default function PersonaIntelligencePage() {
           if (rollbackConfirm.pending) void rollbackField(rollbackConfirm.pending.logId, rollbackConfirm.pending.field);
         }}
         onCancel={rollbackConfirm.close}
+      />
+      <ConfirmDialog
+        open={rebuildConfirm.open}
+        title="Roll back this whole rebuild?"
+        description={
+          rebuildConfirm.pending
+            ? `This restores the writing, communication and decision styles, the confidence score and all six traits to their values before this rebuild${rebuildConfirm.pending.createdAt ? ` (${new Date(rebuildConfirm.pending.createdAt).toLocaleDateString()})` : ''}. The ${rebuildConfirm.pending.changes} changes are reversed together.`
+            : ''
+        }
+        confirmLabel="Roll back rebuild"
+        cancelLabel="Keep current values"
+        tone="danger"
+        busy={saving}
+        onConfirm={() => {
+          if (rebuildConfirm.pending) void rollbackRebuild(rebuildConfirm.pending.rebuildId);
+        }}
+        onCancel={rebuildConfirm.close}
       />
     </AppShell>
   );

@@ -21,6 +21,8 @@ import { extractPersonaEvidence } from './extractor';
 import { applyConfidenceChange, evolvePersonaField } from './evolution';
 import { updateBehavioralTrait } from './behavior';
 import { rebuildConfidenceDelta } from './confidence';
+import { TRAIT_FIELD_PREFIX, rebuildTag } from './rebuild-log';
+import { randomUUID } from 'node:crypto';
 import { isVerifiedHuman } from './fingerprint';
 import { collectProfileRebuildText } from './rebuild-source';
 import { buildRebuildText } from './rebuild-text';
@@ -38,6 +40,7 @@ type RebuildResult =
       traits: Array<{ traitName: string; traitValue: number }>;
       synthesis: Record<string, unknown> | null;
       confidenceScore: number;
+      rebuildId: string;
     };
 
 async function gatherEvidence(userId: string, username: string) {
@@ -100,6 +103,9 @@ export async function rebuildPersona(params: {
 }): Promise<RebuildResult> {
   const userId = params.userId || IDENTITY_CONFIG.DEFAULT_USER_ID;
   const username = params.username || IDENTITY_CONFIG.HANDLE;
+  // Every log row this rebuild writes carries this id (see rebuild-log.ts), so the whole rebuild can be undone.
+  const rebuildId = randomUUID();
+  const tag = rebuildTag(rebuildId);
 
   const { profileText, outputs, decisions, signalGroups, feedback } = await gatherEvidence(userId, username);
 
@@ -139,8 +145,23 @@ export async function rebuildPersona(params: {
       observedValue,
       confidence: evidenceStrength,
       sourceLayer: 'L4-rebuild',
-    })) as unknown as { traitName: string; traitValue: number };
+    })) as unknown as { traitName: string; traitValue: number; confidence: number; evidenceCount: number };
     traits.push({ traitName: t.traitName, traitValue: t.traitValue });
+
+    // Before/after of this trait, in the rebuild's group (undo: rollbackRebuild).
+    const prior = priorRows.find((r) => r.traitName === traitName);
+    await postgres.personaEvolutionLog.create({
+      data: {
+        userId,
+        changedField: `${TRAIT_FIELD_PREFIX}${traitName}`,
+        oldValue: (prior
+          ? { traitValue: prior.traitValue, confidence: prior.confidence, evidenceCount: prior.evidenceCount }
+          : { absent: true }) as unknown as any,
+        newValue: { traitValue: t.traitValue, confidence: t.confidence, evidenceCount: t.evidenceCount } as unknown as any,
+        reason: tag,
+        confidenceDelta: 0,
+      },
+    });
   }
 
   // 3. Decision style from real decision logs
@@ -174,21 +195,21 @@ export async function rebuildPersona(params: {
       // Key the L3 resolver reads; only set when synthesis produced a summary.
       ...(typeof synthesis?.summary === 'string' && synthesis.summary ? { bioSummary: synthesis.summary } : {}),
     },
-    reason: 'persona_rebuild',
+    reason: tag,
     confidenceWeight: evidenceStrength,
   });
   await evolvePersonaField({
     userId,
     field: 'communicationStyle',
     nextValue: { ...tone, ...(synthesis ? { synthesis } : {}) },
-    reason: 'persona_rebuild',
+    reason: tag,
     confidenceWeight: evidenceStrength,
   });
   await evolvePersonaField({
     userId,
     field: 'decisionStyle',
     nextValue: decisionStyle,
-    reason: 'persona_rebuild',
+    reason: tag,
     confidenceWeight: evidenceStrength,
   });
 
@@ -197,7 +218,7 @@ export async function rebuildPersona(params: {
   const confidence = await applyConfidenceChange({
     userId,
     delta: rebuildConfidenceDelta({ evidenceStrength, traitBefore: priorTraits, traitAfter }),
-    reason: 'persona_rebuild',
+    reason: tag,
   });
 
   // 7. Display name from the public profile
@@ -223,5 +244,6 @@ export async function rebuildPersona(params: {
     traits,
     synthesis,
     confidenceScore: confidence.after,
+    rebuildId,
   };
 }
