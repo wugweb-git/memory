@@ -147,3 +147,18 @@ test('L0 is DEGRADED when the buffer usage cannot be read', () => {
   assert.equal(l0.status, 'DEGRADED');
   assert.match(l0.reason, /could not be read/);
 });
+
+test('L3 is judged by the last Decide run (M5 R13)', async () => {
+  const { l3FromLastDecide } = await import('../../src/lib/health/layers');
+  const now = new Date('2026-12-07T12:00:00Z');
+  const none = l3FromLastDecide(null, now);
+  assert.equal(none.status, 'DEGRADED');
+  assert.match(none.reason, /No Decide run yet/);
+  const recent = l3FromLastDecide(new Date('2026-12-07T09:00:00Z'), now);
+  assert.equal(recent.status, 'LOCKED');
+  assert.equal(recent.reason, 'Last Decide run 3h ago.');
+  assert.equal(l3FromLastDecide(new Date('2026-12-07T11:59:00Z'), now).reason, 'Last Decide run just now.');
+  const stale = l3FromLastDecide(new Date('2026-11-28T12:00:00Z'), now);
+  assert.equal(stale.status, 'DEGRADED');
+  assert.equal(stale.reason, 'Last Decide run 9d ago.');
+});

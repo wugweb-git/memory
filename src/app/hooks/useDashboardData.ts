@@ -3,8 +3,8 @@
 import { useState, useEffect } from "react";
 export interface DashboardStats {
   memoryPackets: string;
-  /** Packets that cannot be found by search yet (shared memory_stats.not_searchable), or null when unknown. */
-  notSearchable: string | null;
+  /** Packets waiting for the embedder (shared memory_stats.backlog, the same number the console action uses), or null. */
+  waitingToSearch: string | null;
   syncStatus: string;
   bufferQueue: string;
   uplink: string;
@@ -19,7 +19,7 @@ export interface DashboardData {
 const DEFAULTS: DashboardData = {
   stats: {
     memoryPackets: "—",
-    notSearchable: null,
+    waitingToSearch: null,
     syncStatus: "Unknown",
     bufferQueue: "—",
     uplink: "—",
@@ -46,7 +46,7 @@ export function useDashboardData(): DashboardData {
         if (cancelled) return;
 
         let memoryPackets = DEFAULTS.stats.memoryPackets;
-        let notSearchable: string | null = DEFAULTS.stats.notSearchable;
+        let waitingToSearch: string | null = DEFAULTS.stats.waitingToSearch;
         let syncStatus = DEFAULTS.stats.syncStatus;
         let bufferQueue = DEFAULTS.stats.bufferQueue;
         let uplink = DEFAULTS.stats.uplink;
@@ -57,7 +57,7 @@ export function useDashboardData(): DashboardData {
           const shared = memJson.memory_stats;
           const total = typeof shared?.total === "number" ? shared.total : memJson.total_packets;
           if (typeof total === "number") memoryPackets = total.toLocaleString();
-          if (typeof shared?.not_searchable === "number") notSearchable = shared.not_searchable.toLocaleString();
+          if (typeof shared?.backlog === "number") waitingToSearch = shared.backlog.toLocaleString();
         }
 
         if (sysRes.status === "fulfilled" && sysRes.value.ok) {
@@ -75,13 +75,14 @@ export function useDashboardData(): DashboardData {
         // Signed-out (401) or failed responses leave the placeholder; the console shows "Signed out" separately.
         if (blobRes.status === "fulfilled" && blobRes.value.ok) {
           const blobJson = await blobRes.value.json().catch(() => null);
-          if (blobJson && typeof blobJson.item_count === "number") {
-            bufferQueue = blobJson.item_count.toLocaleString();
+          // Raw items waiting for review: the same count as the console's "Review N items" action.
+          if (blobJson && typeof blobJson.raw_count === "number") {
+            bufferQueue = blobJson.raw_count.toLocaleString();
           }
         }
 
         setData({
-          stats: { memoryPackets, notSearchable, syncStatus, bufferQueue, uplink },
+          stats: { memoryPackets, waitingToSearch, syncStatus, bufferQueue, uplink },
           loading: false,
           error: null,
         });

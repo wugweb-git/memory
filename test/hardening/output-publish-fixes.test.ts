@@ -165,6 +165,7 @@ test('blob purge removes done and expired rows only; stats ignore expired rows',
     blobItem: {
       deleteMany: async (args: any) => { where = args.where; return { count: 3 }; },
       aggregate: async (args: any) => { where = args.where; return { _sum: { size: 10 }, _count: { id: 1 } }; },
+      count: async () => 0,
     },
   };
   assert.equal(await purgeBlobItems(fake, now), 3);

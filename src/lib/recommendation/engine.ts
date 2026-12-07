@@ -116,7 +116,7 @@ export async function generateRecommendations(userId: string): Promise<Recommend
     candidates.push({
       id: 'queue-scheduled',
       title: `${scheduledQueue} item${scheduledQueue === 1 ? '' : 's'} queued to publish`,
-      reason: 'The scheduler will push these on the next cron run — review if unexpected.',
+      reason: 'The scheduler publishes these on its next run. Review them if that is unexpected.',
       href: '/content',
       signal: 0.4,
       confidence: 0.7,
@@ -133,7 +133,7 @@ export async function generateRecommendations(userId: string): Promise<Recommend
   if (daysSinceDecision > 7) {
     candidates.push({
       id: 'run-decision',
-      title: latestDecision ? 'No decision in over a week — run one' : 'Run your first decision',
+      title: latestDecision ? 'No Decide run in over a week' : 'Run your first decision',
       reason: 'The brain gives direction only when you ask it. Each run is saved in History.',
       href: '/cognitive',
       signal: 0.8,
@@ -148,8 +148,8 @@ export async function generateRecommendations(userId: string): Promise<Recommend
   if (pendingEmbeddings > 0) {
     candidates.push({
       id: 'pending-embeddings',
-      title: `${pendingEmbeddings} memor${pendingEmbeddings === 1 ? 'y' : 'ies'} not yet searchable`,
-      reason: 'Embedding is pending — retrieval and the twin can’t see these yet.',
+      title: `${pendingEmbeddings} memor${pendingEmbeddings === 1 ? 'y' : 'ies'} waiting to become searchable`,
+      reason: 'Embedding is pending, so search and chat cannot use these yet.',
       href: '/memory',
       signal: Math.min(1, pendingEmbeddings / 10),
       confidence: 0.8,
@@ -164,7 +164,7 @@ export async function generateRecommendations(userId: string): Promise<Recommend
     candidates.push({
       id: 'failed-packets',
       title: `${failedPackets} memory packet${failedPackets === 1 ? '' : 's'} failed processing`,
-      reason: 'Failed packets never reach signals or the graph — replay or archive them.',
+      reason: 'Failed packets never reach signals or the graph. Replay or archive them.',
       href: '/memory',
       signal: 0.9,
       confidence: 0.9,
@@ -194,7 +194,7 @@ export async function generateRecommendations(userId: string): Promise<Recommend
     candidates.push({
       id: 'profile-empty',
       title: 'Your public profile is empty',
-      reason: 'Publish something — the profile is what the world sees.',
+      reason: 'Publish something. The profile is what the world sees.',
       href: '/content',
       signal: 0.9,
       confidence: 0.9,

@@ -3,7 +3,7 @@ import { integrationsFromSources } from '@/lib/integrations/from-sources';
 import { loadMemoryStats } from '@/lib/stats/memory-stats';
 import { getBlobStats } from '@/lib/blobLayer';
 import { TRACKED_JOBS, summarizeJobRuns } from '@/lib/health/jobs-last-run';
-import { FALLBACK_WINDOW_DAYS, isSelfTestSource, layerHealth, semanticFallbackRule } from '@/lib/health/layers';
+import { FALLBACK_WINDOW_DAYS, isSelfTestSource, l3FromLastDecide, layerHealth, semanticFallbackRule } from '@/lib/health/layers';
 import { STALE_LOCK_MS } from '@/lib/memory/stage-retry';
 
 export async function buildSystemHealth(now = new Date()) {
@@ -75,6 +75,10 @@ export async function buildSystemHealth(now = new Date()) {
       .filter((d) => !Number.isNaN(d.getTime())),
   ];
   const lastSourceSync = syncTimes.reduce<Date | null>((latest, d) => (!latest || d > latest ? d : latest), null);
+  // Only Decide writes decision logs, so the newest row is the last Decide run (M5 R13).
+  const lastDecide = await prisma.decisionLog
+    .findFirst({ orderBy: { createdAt: 'desc' }, select: { createdAt: true } })
+    .catch(() => null);
 
   const totalPackets = memoryStats.total;
   const failedJobs = memoryStats.processing_failed;
@@ -96,7 +100,7 @@ export async function buildSystemHealth(now = new Date()) {
   const settingsValue = (systemSettings?.value as Record<string, unknown>) || {};
   if (settingsValue.system_status === 'maintenance') status = 'BROKEN';
 
-  const layers = layerHealth({
+  const ingestionLayers = layerHealth({
     now,
     bufferUsagePercent: blob ? blob.usage_percent : null,
     lastSourceSync,
@@ -109,6 +113,7 @@ export async function buildSystemHealth(now = new Date()) {
     },
     l2: { stuck: l2Stuck, failed: l2Failed },
   });
+  const layers = { ...ingestionLayers, L3: l3FromLastDecide(lastDecide?.createdAt ?? null, now) };
 
   return {
     status,

@@ -117,14 +117,20 @@ function useLayerHealth(): { layers: Record<string, LayerView>; recheck: () => v
       // L0–L2 live in the ingestion store; one health call covers them, and each layer is judged on its own data.
       const ingestionLayers = fetch('/api/health/system')
         .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .then((h): Record<'L0' | 'L1' | 'L2', LayerView> => {
+        .then((h): Record<'L0' | 'L1' | 'L2', LayerView> & { L3?: LayerView } => {
           // A degraded response with 0 packets usually means the DB is unreachable.
           if (h.warning) {
             const off: LayerView = { status: 'Offline', reason: String(h.warning) };
             return { L0: off, L1: off, L2: off };
           }
           if (h.layers) {
-            return { L0: fromLayer(h.layers.L0), L1: fromLayer(h.layers.L1), L2: fromLayer(h.layers.L2) };
+            return {
+              L0: fromLayer(h.layers.L0),
+              L1: fromLayer(h.layers.L1),
+              L2: fromLayer(h.layers.L2),
+              // L3 is judged by the last Decide run, not by whether its route answers (M5 R13).
+              ...(h.layers.L3 ? { L3: fromLayer(h.layers.L3) } : {}),
+            };
           }
           // Older response without per-layer data: one status for all three, no reason.
           const s: LayerStatus =
@@ -132,7 +138,7 @@ function useLayerHealth(): { layers: Record<string, LayerView>; recheck: () => v
           const v: LayerView = { status: s, reason: '' };
           return { L0: v, L1: v, L2: v };
         })
-        .catch((e): Record<'L0' | 'L1' | 'L2', LayerView> => {
+        .catch((e): Record<'L0' | 'L1' | 'L2', LayerView> & { L3?: LayerView } => {
           const v: LayerView = { status: e === 401 ? 'Signed out' : 'Offline', reason: '' };
           return { L0: v, L1: v, L2: v };
         });
@@ -156,7 +162,7 @@ function useLayerHealth(): { layers: Record<string, LayerView>; recheck: () => v
       ]);
 
       if (!cancelled) {
-        setLayers({ ...ingestion, L3: l3, L4: l4, L5: l5 });
+        setLayers({ ...ingestion, L3: ingestion.L3 ?? l3, L4: l4, L5: l5 });
       }
     }
 
@@ -267,9 +273,9 @@ export default function ConsolePage() {
               [1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28" />)
             ) : (
               <>
-                <StatCard label="Memory packets" value={String(stats.memoryPackets)} sub={stats.notSearchable !== null ? `${stats.notSearchable} not searchable yet` : 'Stored memory units'} icon={<Database size={18} className="text-accent" />} />
+                <StatCard label="Memory packets" value={String(stats.memoryPackets)} sub={stats.waitingToSearch !== null ? `${stats.waitingToSearch} waiting to become searchable` : 'Stored memory units'} icon={<Database size={18} className="text-accent" />} />
                 <StatCard label="Sync status" value={sentenceCase(String(stats.syncStatus))} sub={syncSub} color={syncColor} icon={<ShieldCheck size={18} className={syncColor} />} />
-                <StatCard label="In buffer" value={String(stats.bufferQueue)} sub="Waiting for review, not memory packets" icon={<Archive size={18} className="text-warning" />} />
+                <StatCard label="To review" value={String(stats.bufferQueue)} sub="Raw buffer items, not memory yet" icon={<Archive size={18} className="text-warning" />} />
                 <StatCard label="Uplink" value={sentenceCase(String(stats.uplink))} sub="Reasoning reliability" icon={<Zap size={18} className="text-accent-ink" />} />
               </>
             )}

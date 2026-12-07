@@ -100,6 +100,8 @@ export async function getBlobStats(db: Pick<typeof prisma, 'blobItem'> = prisma)
     _count: { id: true }
   });
 
+  // Raw items are the ones waiting for review; the console action and snapshot both show this number.
+  const rawCount = await db.blobItem.count({ where: { state: 'raw' } });
   const used = aggregate._sum.size || 0;
   const count = aggregate._count.id || 0;
   const usagePercent = Math.round((used / GLOBAL_CAPACITY_BYTES) * 100);
@@ -114,6 +116,7 @@ export async function getBlobStats(db: Pick<typeof prisma, 'blobItem'> = prisma)
     total_bytes: GLOBAL_CAPACITY_BYTES,
     usage_percent: usagePercent,
     item_count: count,
+    raw_count: rawCount,
     status
   };
 }

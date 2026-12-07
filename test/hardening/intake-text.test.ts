@@ -82,9 +82,10 @@ test('a duplicate buffer item is detected by its stored hash', async () => {
 test('a full buffer throws a typed BUFFER_FULL error', async () => {
   // Capacity is read from the stats; a fake prisma that reports 96% usage blocks the push before any write.
   const { getBlobStats } = await import('../../src/lib/blobLayer');
-  const fakeStats: any = { blobItem: { aggregate: async () => ({ _sum: { size: 96 * 1024 * 1024 }, _count: { id: 1 } }) } };
+  const fakeStats: any = { blobItem: { aggregate: async () => ({ _sum: { size: 96 * 1024 * 1024 }, _count: { id: 1 } }), count: async () => 1 } };
   const stats = await getBlobStats(fakeStats);
   assert.equal(stats.usage_percent >= 95, true);
+  assert.equal(stats.raw_count, 1);
   assert.ok(BufferFullError.prototype instanceof Error);
   const err = new BufferFullError();
   assert.equal(err.code, 'BUFFER_FULL');

@@ -120,6 +120,23 @@ function l2(i: LayerHealthInput): LayerHealth {
   return { status: 'LOCKED', reason: 'No stuck or failed rows.' };
 }
 
+/** L3 is judged by how recently a Decide run was logged; the console nudges after the same 7 days. */
+export const L3_STALE_AFTER_DAYS = 7;
+
+/**
+ * L3 health from the last Decide run (M5 R13). Decision logs are written only by Decide, so the newest
+ * row is the last run. The brain runs on demand, so no run is "Degraded" with a reason, not "Broken".
+ */
+export function l3FromLastDecide(lastDecideAt: Date | null, now: Date): LayerHealth {
+  if (!lastDecideAt) return { status: 'DEGRADED', reason: 'No Decide run yet. Run one on the Decision engine page.' };
+  const ms = Math.max(0, now.getTime() - lastDecideAt.getTime());
+  const days = Math.floor(ms / 86_400_000);
+  const hours = Math.floor(ms / 3_600_000);
+  const when = hours < 1 ? 'just now' : hours < 24 ? `${hours}h ago` : `${days}d ago`;
+  if (days >= L3_STALE_AFTER_DAYS) return { status: 'DEGRADED', reason: `Last Decide run ${when}.` };
+  return { status: 'LOCKED', reason: `Last Decide run ${when}.` };
+}
+
 /** Each layer's own status and reason. A layer's status does not depend on the others. */
 export function layerHealth(i: LayerHealthInput): { L0: LayerHealth; L1: LayerHealth; L2: LayerHealth } {
   return { L0: l0(i), L1: l1(i), L2: l2(i) };
