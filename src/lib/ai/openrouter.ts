@@ -5,6 +5,7 @@ import {
   isOpenRouterEnabled,
   type JobName,
 } from './models';
+import { GATEWAY_CHAT_URL, getGatewayChain, gatewayToken } from './gateway';
 
 export { isOpenRouterEnabled };
 
@@ -33,6 +34,50 @@ export interface RunJobOptions {
   signal?: AbortSignal;
   /** Force JSON (true) or plain-text (false) handling regardless of the job default. */
   json?: boolean;
+  /** Override the AI Gateway token lookup (tests). */
+  gatewayTokenImpl?: () => Promise<string | null>;
+}
+
+/** One model to try: an OpenRouter free model, or an AI Gateway model at the end of the chain. */
+interface Target {
+  model: string;
+  url: string;
+  headers: Record<string, string>;
+}
+
+/**
+ * The OpenRouter chain first, then the AI Gateway models (only when a gateway token is available).
+ * The gateway is the paid-credit fallback, so it is reached only after every free model failed.
+ */
+async function buildTargets(
+  job: JobName,
+  env: NodeJS.ProcessEnv,
+  key: string,
+  tokenImpl?: () => Promise<string | null>,
+): Promise<Target[]> {
+  const openRouterHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${key}`,
+    'HTTP-Referer': env.OPENROUTER_REFERER || REFERER,
+    'X-Title': TITLE,
+  };
+  const targets: Target[] = getChain(job, env).map((model) => ({ model, url: ENDPOINT, headers: openRouterHeaders }));
+  const gatewayModels = getGatewayChain(env);
+  if (!gatewayModels.length) return targets;
+  // An injected env (tests, scripts) never reaches the real OIDC lookup.
+  const lookup = tokenImpl ?? (env === process.env
+    ? () => gatewayToken(env)
+    : async () => env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN || null);
+  const token = await lookup();
+  if (!token) return targets;
+  const gatewayHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  for (const model of gatewayModels) targets.push({ model: `gateway:${model}`, url: GATEWAY_CHAT_URL, headers: gatewayHeaders });
+  return targets;
+}
+
+/** The model id a provider expects (the `gateway:` label is only for attempt logs). */
+function providerModel(target: Target): string {
+  return target.model.startsWith('gateway:') ? target.model.slice('gateway:'.length) : target.model;
 }
 
 export interface Attempt {
@@ -110,7 +155,7 @@ export async function runJob(job: JobName, messages: ChatMessage[], opts: RunJob
   const key = env.OPENROUTER_API_KEY;
   if (!key) throw new Error('OPENROUTER_API_KEY not set');
   const doFetch = opts.fetchImpl ?? fetch;
-  const chain = getChain(job, env);
+  const targets = await buildTargets(job, env, key, opts.gatewayTokenImpl);
   const wantJson = opts.json ?? jobNeedsJson(job);
   const timeoutMs = opts.timeoutMs ?? 18000;
   const budgetMs = opts.budgetMs ?? 52000;
@@ -118,7 +163,8 @@ export async function runJob(job: JobName, messages: ChatMessage[], opts: RunJob
   const deadlineLeft = () => (opts.deadline === undefined ? Infinity : opts.deadline - Date.now());
   const attempts: Attempt[] = [];
 
-  for (const model of chain) {
+  for (const target of targets) {
+    const model = target.model;
     if (opts.signal?.aborted) break;
     const remaining = Math.min(budgetMs - (Date.now() - chainStart), deadlineLeft());
     if (remaining < 3000) break; // not enough time left for a useful attempt
@@ -131,22 +177,17 @@ export async function runJob(job: JobName, messages: ChatMessage[], opts: RunJob
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const body: Record<string, unknown> = {
-        model,
+        model: providerModel(target),
         messages,
         temperature: opts.temperature ?? (wantJson ? 0.1 : 0.7),
       };
       if (opts.maxTokens) body.max_tokens = opts.maxTokens;
       if (wantJson && supportsJsonMode(model)) body.response_format = { type: 'json_object' };
 
-      const res = await doFetch(ENDPOINT, {
+      const res = await doFetch(target.url, {
         method: 'POST',
         signal: ctrl.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
-          'HTTP-Referer': env.OPENROUTER_REFERER || REFERER,
-          'X-Title': TITLE,
-        },
+        headers: target.headers,
         body: JSON.stringify(body),
       });
       if (!res.ok) {
@@ -213,7 +254,7 @@ export async function* streamJob(
   const key = env.OPENROUTER_API_KEY;
   if (!key) throw new Error('OPENROUTER_API_KEY not set');
   const doFetch = opts.fetchImpl ?? fetch;
-  const chain = getChain(job, env);
+  const targets = await buildTargets(job, env, key, opts.gatewayTokenImpl);
   const timeoutMs = opts.timeoutMs ?? 18000;
   const budgetMs = opts.budgetMs ?? 52000;
   const chainStart = Date.now();
@@ -221,7 +262,8 @@ export async function* streamJob(
   const attempts: Attempt[] = [];
 
   try {
-    for (const model of chain) {
+    for (const target of targets) {
+      const model = target.model;
       if (opts.signal?.aborted) break;
       const remaining = Math.min(budgetMs - (Date.now() - chainStart), deadlineLeft());
       if (remaining < 3000) break;
@@ -236,22 +278,17 @@ export async function* streamJob(
       let emitted = false;
       try {
         const body: Record<string, unknown> = {
-          model,
+          model: providerModel(target),
           messages,
           stream: true,
           temperature: opts.temperature ?? 0.7,
         };
         if (opts.maxTokens) body.max_tokens = opts.maxTokens;
 
-        const res = await doFetch(ENDPOINT, {
+        const res = await doFetch(target.url, {
           method: 'POST',
           signal: ctrl.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${key}`,
-            'HTTP-Referer': env.OPENROUTER_REFERER || REFERER,
-            'X-Title': TITLE,
-          },
+          headers: target.headers,
           body: JSON.stringify(body),
         });
         if (!res.ok) {
