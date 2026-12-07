@@ -50,7 +50,7 @@ export interface MemoryPacket {
   
   embedding_status: EmbeddingStatus;
   processing_status: ProcessingStatus;
-  semantic_status: 'pending' | 'processing' | 'complete' | 'partial' | 'failed';
+  semantic_status: 'pending' | 'processing' | 'complete' | 'partial' | 'failed' | 'skipped';
   
   attempt_count: number;
   max_retries: number;
