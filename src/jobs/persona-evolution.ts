@@ -6,10 +6,12 @@
  *
  * Safety rules:
  *  - never derive text from styleVector / numbers;
- *  - no new evidence (same evidence hash as the last run) => touch nothing;
- *  - gate failure (too little text, contamination, weak evidence) => write nothing;
- *  - a marker row in persona_evolution_logs records the evidence hash, so the job
- *    is idempotent and the run is visible in the evolution log.
+ *  - no new evidence (same evidence hash as the last run) => touch nothing except weekly decay;
+ *  - gate failure (too little text, contamination, weak evidence) => write no persona change;
+ *  - an evidence marker (persona_evolution_logs, changedField "evidence_marker") is written on each
+ *    successful update, so the job is idempotent;
+ *  - every run writes one status row (changedField "refresh_status") so /persona can show the last
+ *    result, including skips (see persona/refresh-status.ts).
  */
 import { createHash } from "node:crypto";
 import { postgres } from "@/lib/db/postgres";
@@ -18,6 +20,8 @@ import { collectProfileRebuildText } from "@/lib/persona/rebuild-source";
 import { isVerifiedHuman } from "@/lib/persona/fingerprint";
 import { rebuildPersona } from "@/lib/persona/rebuild";
 import { buildRebuildText } from "@/lib/persona/rebuild-text";
+import { applyWeeklyDecay } from "@/lib/persona/evolution";
+import { REFRESH_FIELD, REFRESH_REASON, type RefreshOutcome, type RefreshStatus } from "@/lib/persona/refresh-status";
 
 export const MIN_SOURCE_TEXT = 40; // matches rebuild.ts gate
 export const CONFIDENCE_FLOOR = 0.4; // matches evolvePersonaField gate
@@ -60,7 +64,24 @@ export interface PersonaEvolutionResult {
   usersProcessed: number;
   evolutionsApplied: number;
   skipped?: string;
+  /** Weekly decay applied on a no-new-evidence day (steps 0 when nothing was due). */
+  decay?: { steps: number; delta: number };
   errors: string[];
+}
+
+async function recordRefresh(userId: string, status: RefreshStatus): Promise<void> {
+  // Best effort: a failed status write must not fail the job.
+  await postgres.personaEvolutionLog
+    .create({
+      data: {
+        userId,
+        changedField: REFRESH_FIELD,
+        newValue: status as unknown as any,
+        reason: REFRESH_REASON,
+        confidenceDelta: 0,
+      },
+    })
+    .catch(() => {});
 }
 
 export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> {
@@ -68,7 +89,11 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
   let usersProcessed = 0;
   let evolutionsApplied = 0;
   let skipped: string | undefined;
+  let decay: { steps: number; delta: number } | undefined;
+  let outcome: RefreshOutcome = "error";
+  let lastEvidenceAt: string | null = null;
   const userId = IDENTITY_CONFIG.DEFAULT_USER_ID; // single-owner system
+  const now = new Date();
 
   try {
     const [profileText, outputs, decisionCount, last] = await Promise.all([
@@ -87,6 +112,7 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
     ]);
 
     usersProcessed = 1;
+    lastEvidenceAt = last?.createdAt ? last.createdAt.toISOString() : null;
     // Same human-only text rebuildPersona learns from (drafts are counted, never read).
     const text = buildRebuildText({ profileText });
     const hash = hashEvidence(text);
@@ -98,15 +124,23 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
     const pre = decideEvolution({ textLength: text.length, hash, lastHash, strength, verifiedHuman: true });
     if (pre.action === "skip") {
       skipped = pre.reason;
+      outcome = pre.reason;
+      // No new evidence: confidence decays one step per elapsed week (own log row, floor 0.3).
+      if (pre.reason === "no_new_evidence" && last) {
+        decay = await applyWeeklyDecay({ userId, lastEvidenceAt: last.createdAt });
+      }
     } else {
       const verified = await isVerifiedHuman({ userId, text });
       const decision = decideEvolution({ textLength: text.length, hash, lastHash, strength, verifiedHuman: verified });
       if (decision.action === "skip") {
         skipped = decision.reason;
+        outcome = decision.reason;
       } else {
         const res = await rebuildPersona({ userId, username: IDENTITY_CONFIG.HANDLE });
         if (res.status === "ok") {
           evolutionsApplied = 1;
+          outcome = "updated";
+          lastEvidenceAt = now.toISOString();
           await postgres.personaEvolutionLog.create({
             data: {
               userId,
@@ -119,12 +153,16 @@ export async function runPersonaEvolutionJob(): Promise<PersonaEvolutionResult> 
           });
         } else {
           skipped = res.reason; // blocked by rebuild's own gates; nothing written
+          outcome = res.reason as RefreshOutcome;
         }
       }
     }
   } catch (err) {
     errors.push(`Job error: ${(err as Error).message}`);
+    outcome = "error";
   }
 
-  return { ok: errors.length === 0, job: "persona-evolution", usersProcessed, evolutionsApplied, skipped, errors };
+  await recordRefresh(userId, { outcome, at: now.toISOString(), lastEvidenceAt });
+
+  return { ok: errors.length === 0, job: "persona-evolution", usersProcessed, evolutionsApplied, skipped, decay, errors };
 }
