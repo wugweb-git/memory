@@ -923,5 +923,55 @@ export const VOICE_RULE_CHANGES: RuleChange[] = [
     "to": "covered",
     "ruling": "R-015",
     "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0093",
+    "date": "2026-12-07",
+    "ruleId": "C-07",
+    "field": "status",
+    "from": "open",
+    "to": "rejected",
+    "ruling": "R-018",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0094",
+    "date": "2026-12-07",
+    "ruleId": "C-08",
+    "field": "status",
+    "from": "open",
+    "to": "rejected",
+    "ruling": "R-018",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0095",
+    "date": "2026-12-07",
+    "ruleId": "C-11",
+    "field": "status",
+    "from": "open",
+    "to": "rejected",
+    "ruling": "R-018",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0096",
+    "date": "2026-12-07",
+    "ruleId": "C-22",
+    "field": "status",
+    "from": "open",
+    "to": "rejected",
+    "ruling": "R-018",
+    "source": "sync from wugweb-voice 0.4.0"
+  },
+  {
+    "id": "RC-0097",
+    "date": "2026-12-07",
+    "ruleId": "C-23",
+    "field": "status",
+    "from": "open",
+    "to": "rejected",
+    "ruling": "R-018",
+    "source": "sync from wugweb-voice 0.4.0"
   }
 ];

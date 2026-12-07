@@ -313,13 +313,13 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-07",
       "text": "Five attributes of the voice: grounded, plainspoken, curious, minimalist, warm",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 2. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling"
+      "status": "No for now (R-018, delegated, 2026-12-07): unsupported by samples and inconsistent with C-08 and C-22; V-13 to V-16 already set the tone. Reopened on the owner's word or when a mode has three counted samples"
     },
     {
       "id": "C-08",
       "text": "Register: clear and factual, slightly playful; professional and concise, never hyperbolic or generic",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 2. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling"
+      "status": "No for now (R-018, delegated, 2026-12-07): unsupported by samples and inconsistent with C-07 and C-22; V-13 to V-16 already set the tone. Reopened on the owner's word or when a mode has three counted samples"
     },
     {
       "id": "C-09",
@@ -337,7 +337,7 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-11",
       "text": "Constant qualities: evidence-based, systems-minded, collaborative",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), page 3. Written by an AI model, so a candidate only and never a sample",
-      "status": "Waiting on the owner's ruling"
+      "status": "No for now (R-018, delegated, 2026-12-07): unsupported by samples; V-13 to V-16 already set the tone. Reopened on the owner's word or when a mode has three counted samples"
     },
     {
       "id": "C-12",
@@ -355,7 +355,7 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-14",
       "text": "Method: each attribute gets on-brand and off-brand example sentences, and sample dialogues are worked through with the owner before the voice is fixed",
       "source": "The digital-twin plan document the owner supplied on 2026-11-19 (digital-twin-source.md), pages 2 and 3. Written by an AI model, so a candidate only and never a sample",
-      "status": "Accepted 2026-12-07 as a method, to use once the attributes are settled (C-07, C-08, C-22 are still open)"
+      "status": "Accepted 2026-12-07 as a method, to use once the attributes are settled (C-07, C-08 and C-22 were set aside for now by R-018, so the method waits until attributes are reopened)"
     },
     {
       "id": "C-15",
@@ -403,13 +403,13 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "id": "C-22",
       "text": "Six attributes of the brand voice: intelligent, direct, assured, curious, considered, human. Compare C-07 and C-08, which name different ones",
       "source": "A proposed \"Voice, tone and content direction\" written by an AI assistant in another session, which the owner supplied on 2026-12-07. It says of itself that it is not checked against the published pages. Written by a model, and its example lines too, so candidates only and never samples",
-      "status": "Waiting on the owner's ruling"
+      "status": "No for now (R-018, delegated, 2026-12-07): unsupported by samples and inconsistent with C-07 and C-08; V-13 to V-16 already set the tone. Reopened on the owner's word or when a mode has three counted samples"
     },
     {
       "id": "C-23",
       "text": "Tone by page: homepage confident and provocative; Strategy analytical; Brand expressive; Experience empathetic and precise; Engineering technical and pragmatic; Growth commercial and experimental; Operations reliable and systematic; case studies editorial and factual; About human and transparent; Subscription clear and straightforward. Compare C-10",
       "source": "Same",
-      "status": "Waiting on the owner's ruling or samples"
+      "status": "No for now (R-018, delegated, 2026-12-07): a tone map per page is a messaging matter and no samples per page exist. Reopened on the owner's word or when a mode has three counted samples"
     },
     {
       "id": "C-24",
@@ -555,6 +555,13 @@ export const VOICE_SKILL_SNAPSHOT: SkillSnapshot = {
       "said": "Shown the six voice words the persona system wrote about him, he ticked five as true of how he writes: direct, architectural, philosophical, concise, modular. \"Declarative\" was not ticked and is not accepted. He raised \"engaging\" himself as a question (\"engaging ?\"), so it stays open, and he said the list \"can be more\"",
       "effect": "Not a voice rule, and no label in voice.md changes. The five words may be used in the persona system's own drafts; \"declarative\" and any word he has not accepted are left out of them. In this skill the persona's voice words stay candidates (see persona.md)",
       "where": "coordinator session, answered in a choice dialog"
+    },
+    {
+      "id": "R-018",
+      "date": "2026-12-07",
+      "said": "Asked about the open voice items (the word \"engaging\" and the eleven open candidates), he said: \"recommend and fill it on my behalf\". The session made the call on that delegation; it is not his own judgement of his voice. Outcomes: \"engaging\" is not added to the accepted persona words (it names an effect on a reader, not a feature of the writing, and no sample supports it) and stays his open question. C-07, C-08, C-11, C-22 and C-23 are settled as \"No for now\": unsupported by samples, the attribute lists disagree with each other, and V-13 to V-16 already set the tone; a tone map per page is a messaging matter. C-16, C-17, C-18 and C-19 stay open, waiting on samples, because they are claims about his own writing. C-03 and C-04 stay open, not yet read in full",
+      "effect": "Not a voice rule: nothing is confirmed and no label changes. Five candidates move to the settled table in voice.md; six stay open. Any outcome here is reopened on his word",
+      "where": "coordinator session, on his delegation"
     }
   ],
   "proposals": [
