@@ -14,10 +14,32 @@ export interface UpdateTraitParams {
   observedValue: number;
   confidence?: number;
   sourceLayer?: string;
+  /** Set by a rebuild, so its readings leave trait_history when the rebuild is rolled back. */
+  rebuildId?: string;
+}
+
+/**
+ * DR2 · append one reading to trait_history. Best effort: a missing table (migration
+ * not applied yet) or a failed write never blocks the trait update itself.
+ */
+async function recordTraitReading(row: {
+  userId: string;
+  traitName: string;
+  traitValue: number;
+  confidence: number;
+  evidenceCount: number;
+  source: string;
+  rebuildId?: string;
+}): Promise<void> {
+  try {
+    await postgres.traitHistory.create({ data: { ...row, rebuildId: row.rebuildId ?? null } });
+  } catch (err) {
+    console.warn("[L4] trait_history write skipped:", (err as Error)?.message ?? err);
+  }
 }
 
 export async function updateBehavioralTrait(params: UpdateTraitParams): Promise<Prisma.BehavioralTraitCreateInput> {
-  const { userId, traitName, observedValue, confidence = 0.6, sourceLayer = "L2" } = params;
+  const { userId, traitName, observedValue, confidence = 0.6, sourceLayer = "L2", rebuildId } = params;
 
   const existing = await postgres.behavioralTrait.findUnique({
     where: { userId_traitName: { userId, traitName } },
@@ -34,6 +56,7 @@ export async function updateBehavioralTrait(params: UpdateTraitParams): Promise<
         sourceLayer,
       },
     });
+    await recordTraitReading({ userId, traitName, traitValue: created.traitValue, confidence: created.confidence, evidenceCount: created.evidenceCount, source: sourceLayer, rebuildId });
     return created as unknown as Prisma.BehavioralTraitCreateInput;
   }
 
@@ -53,6 +76,7 @@ export async function updateBehavioralTrait(params: UpdateTraitParams): Promise<
       sourceLayer,
     },
   });
+  await recordTraitReading({ userId, traitName, traitValue: updated.traitValue, confidence: updated.confidence, evidenceCount: updated.evidenceCount, source: sourceLayer, rebuildId });
 
   return updated as unknown as Prisma.BehavioralTraitCreateInput;
 }

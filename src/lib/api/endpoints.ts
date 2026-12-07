@@ -107,6 +107,8 @@ export const API_ENDPOINTS = {
   persona: {
     adaptiveUi: { path: '/api/persona/adaptive-ui', methods: ['GET', 'PATCH'] as const },
     drift: { path: '/api/persona/drift', methods: ['GET'] as const },
+    decisions: { path: '/api/persona/decisions', methods: ['GET', 'POST', 'DELETE'] as const },
+    forecast: { path: '/api/persona/forecast', methods: ['GET'] as const },
     feedback: { path: '/api/persona/feedback', methods: ['POST'] as const },
     profile: { path: '/api/persona/profile', methods: ['GET'] as const },
     rebuild: { path: '/api/persona/rebuild', methods: ['POST'] as const },

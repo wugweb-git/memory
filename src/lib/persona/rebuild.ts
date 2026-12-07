@@ -132,6 +132,7 @@ export async function rebuildPersona(params: {
       observedValue,
       confidence: evidenceStrength,
       sourceLayer: 'L4-rebuild',
+      rebuildId,
     })) as unknown as { traitName: string; traitValue: number; confidence: number; evidenceCount: number };
     traits.push({ traitName: t.traitName, traitValue: t.traitValue });
 

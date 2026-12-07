@@ -218,7 +218,7 @@ export async function rollbackRebuild(params: {
   const plan = planRebuildRollback(rebuildId, rows);
   if (!plan.ok) return plan;
 
-  return postgres.$transaction(async (tx) => {
+  const result = await postgres.$transaction(async (tx) => {
     const profile = await tx.personaProfile.upsert({
       where: { userId },
       update: {},
@@ -282,6 +282,15 @@ export async function rollbackRebuild(params: {
       confidenceDelta: confidenceAfter - confidenceBefore,
     };
   });
+
+  // DR2 · the undone rebuild's trait readings leave the forecast history too. Outside the
+  // transaction and best effort, so a missing trait_history table never blocks a rollback.
+  try {
+    await postgres.traitHistory.deleteMany({ where: { userId, rebuildId } });
+  } catch (err) {
+    console.warn("[L4] trait_history rollback skipped:", (err as Error)?.message ?? err);
+  }
+  return result;
 }
 
 export async function getEvolutionTimeline(userId: string, limit = 20) {

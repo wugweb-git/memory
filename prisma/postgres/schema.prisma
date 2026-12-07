@@ -191,6 +191,42 @@ model OutputFingerprint {
   @@map("output_fingerprints")
 }
 
+/// DR2 · one reading of a behavioral trait, written every time the trait is
+/// updated (rebuild, feedback, reconciliation). Append only; a rolled-back
+/// rebuild's readings are removed with it. Feeds the 30-day forecast on /persona.
+model TraitHistory {
+  id            String   @id @default(uuid())
+  userId        String
+  traitName     String
+  traitValue    Float
+  confidence    Float
+  evidenceCount Int
+  source        String?
+  rebuildId     String?
+  recordedAt    DateTime @default(now())
+
+  @@index([userId, traitName, recordedAt])
+  @@index([rebuildId])
+  @@map("trait_history")
+}
+
+/// DR1 · a decision the owner labelled himself: what was decided, the options,
+/// his choice, its kind and date. Feeds the decision-style summary only; never
+/// exported to the voice skill and never sent into a writing prompt.
+model LabelledDecision {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  options   Json
+  choice    String
+  kind      String
+  decidedAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, decidedAt])
+  @@map("labelled_decisions")
+}
+
 model PersonaEvolutionLog {
   id              String   @id @default(uuid())
   userId          String
