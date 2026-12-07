@@ -5,7 +5,6 @@ import { AppShell } from '@/app/component/AppShell';
 import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import { postBlobAction } from '@/lib/ui/blob';
 import { AppToastContainer } from '@/app/component/AppToastContainer';
-import { toast } from 'react-toastify';
 import { describePromoteOutcome } from './promote-outcome';
 import { Card, EmptyState, Skeleton, PageHeader } from '@/components/ui/primitives';
 import {
@@ -24,11 +23,7 @@ import {
 import ManualUpload from './components/ManualUpload';
 import { BufferDeviceTools } from './components/DeviceTools';
 import { VoiceIngestion } from '@/app/component/VoiceIngestion';
-import { KnowledgeSource } from '@/app/component/KnowledgeSource';
-import { PulseWidget } from '@/app/component/PulseWidget';
 import { UniversalSync } from '@/app/component/UniversalSync';
-import { DeviceCapture } from '@/app/component/DeviceCapture';
-import { CsvImport } from '@/app/component/CsvImport';
 
 interface BlobItem {
   id: string;
@@ -137,7 +132,7 @@ export default function BufferControlSurface() {
   const reqId = useRef(0);
   const [statsFailed, setStatsFailed] = useState(false);
   const [sessionEnded, setSessionEnded] = useState(false);
-  const [captureMode, setCaptureMode] = useState<'upload' | 'voice' | 'knowledge' | 'link' | 'pulse' | 'device' | 'csv'>('upload');
+  const [captureMode, setCaptureMode] = useState<'note' | 'upload' | 'link'>('note');
 
   // Stats & Ingestion Monitoring
   const fetchStats = useCallback(async () => {
@@ -223,17 +218,10 @@ export default function BufferControlSurface() {
     return () => clearInterval(interval);
   }, [fetchStats, fetchItems]);
 
-  // Capture widgets announce success through toasts and have no completion callback,
-  // so refresh the list shortly after a success toast appears.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    toast.onChange((payload) => {
-      if (payload.status === 'added' && payload.type === 'success') {
-        clearTimeout(timer);
-        timer = setTimeout(() => { fetchItems(); fetchStats(); }, 700);
-      }
-    });
-    return () => { clearTimeout(timer); toast.onChange(() => {}); };
+  // Capture widgets call this once a capture has reached the buffer (or the device queue).
+  const refreshAfterCapture = useCallback(() => {
+    void fetchItems();
+    void fetchStats();
   }, [fetchItems, fetchStats]);
 
   // Switching items always resets the destructive confirmation and stale errors.
@@ -497,7 +485,7 @@ export default function BufferControlSurface() {
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
           {/* Item feed comes first on phones; capture tools follow and are one tap away via Add item */}
-          <section aria-label="Buffer items" className="space-y-4 lg:order-2 lg:col-span-9">
+          <section aria-label="Buffer items" className="space-y-4 lg:order-2 lg:col-span-8">
             <div className="space-y-3">
               <div className="relative">
                 <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-text-tertiary" />
@@ -654,21 +642,17 @@ export default function BufferControlSurface() {
           </section>
 
           {/* Capture tools */}
-          <aside id="capture" aria-label="Add to the buffer" className="scroll-mt-20 space-y-4 lg:order-1 lg:col-span-3">
+          <aside id="capture" aria-label="Add to the buffer" className="scroll-mt-20 space-y-4 lg:order-1 lg:col-span-4">
             <Card className="space-y-4 p-5">
               <div>
                 <h2 className="text-lg font-semibold text-text-primary">Add to the buffer</h2>
                 <p className="mt-0.5 text-sm text-text-secondary">Pick how you want to capture something.</p>
               </div>
-              <div role="group" aria-label="Capture method" className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-2">
+              <div role="group" aria-label="Capture method" className="grid grid-cols-3 gap-2">
                 {([
+                  ['note', 'Note'],
                   ['upload', 'Upload'],
-                  ['voice', 'Voice'],
-                  ['knowledge', 'Files'],
                   ['link', 'Link'],
-                  ['pulse', 'Pulse'],
-                  ['device', 'Device'],
-                  ['csv', 'Import'],
                 ] as const).map(([mode, label]) => (
                   <button
                     key={mode}
@@ -683,20 +667,16 @@ export default function BufferControlSurface() {
                   </button>
                 ))}
               </div>
-              {captureMode === 'upload' && <ManualUpload onComplete={() => fetchItems()} />}
-              {captureMode === 'voice' && <VoiceIngestion />}
-              {captureMode === 'knowledge' && <KnowledgeSource />}
-              {captureMode === 'link' && <UniversalSync />}
-              {captureMode === 'pulse' && <PulseWidget />}
-              {captureMode === 'device' && <DeviceCapture />}
-              {captureMode === 'csv' && <CsvImport onComplete={() => fetchItems()} />}
+              {captureMode === 'note' && <VoiceIngestion onCaptured={refreshAfterCapture} />}
+              {captureMode === 'upload' && <ManualUpload onComplete={refreshAfterCapture} />}
+              {captureMode === 'link' && <UniversalSync onCaptured={refreshAfterCapture} />}
             </Card>
             <Card className="p-5">
               <BufferDeviceTools />
             </Card>
             <p className="flex items-start gap-2 px-1 text-sm text-text-secondary">
               <Inbox size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-              Link, voice and device captures wait here until you review and promote them. Uploads, files and imports are ingested directly, and only items the gate flags are held here.
+              Notes and links wait here until you review and promote them. Uploads, CSV and Word files are ingested directly, and only items the gate flags are held here.
             </p>
           </aside>
         </div>
